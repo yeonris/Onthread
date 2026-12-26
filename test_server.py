@@ -1,4 +1,5 @@
-"""훅. 모두 임시 폴더에서 돈다."""
+"""MCP 도구와 훅. 진짜 서버를 띄워 본다. 모두 임시 폴더에서 돈다."""
+import asyncio
 import datetime
 import json
 import os
@@ -16,6 +17,115 @@ def env(tmp_path):
     repo, vault = tmp_path / "repo", tmp_path / "vault"
     repo.mkdir()
     return repo, vault
+
+
+def setup(repo, vault):
+    subprocess.run([sys.executable, HERE / "setup_project.py", "--repo", repo, "--project", "버스 게임", "--vault", vault], check=True)
+
+
+def test_setup_connects_once_and_keeps_other_settings(env):
+    repo, vault = env
+    (repo / ".claude").mkdir()
+    settings = repo / ".claude" / "settings.local.json"
+    old = {"type": "command", "command": "python", "args": [str(HERE / "hook.py"), "--repo", "x"]}      # 예전 버전이 건 훅
+    settings.write_text(json.dumps({"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}, {"hooks": [old]}],
+                                                            "UserPromptSubmit": [{"hooks": [old]}]}}))
+    for _ in range(2):
+        setup(repo, vault)
+    saved = json.loads(settings.read_text(encoding="utf-8"))
+    assert saved["model"] == "x" and len(saved["hooks"]["Stop"]) == 2           # 사용자의 훅은 남는다
+    assert set(saved["hooks"]) == {"SessionStart", "SubagentStart", "PreToolUse", "PostToolUse", "Stop"}   # 메시지에는 걸지 않는다
+    start, = saved["hooks"]["SessionStart"]
+    assert start["matcher"] == "startup|clear|compact"
+    seen, = saved["hooks"]["PostToolUse"]
+    assert {"Edit", "Write", "mcp__goal-memory__save_note", "mcp__goal-memory__update_note"} <= set(seen["matcher"].split("|"))
+    guard, = saved["hooks"]["PreToolUse"]
+    assert {"Bash", "PowerShell", "Edit", "Write"} <= set(guard["matcher"].split("|"))
+
+
+@pytest.fixture
+def talk(env):
+    from mcp import StdioServerParameters
+    from mcp.client.session import ClientSession
+    from mcp.client.stdio import stdio_client
+    repo, vault = env
+    setup(repo, vault)
+    conf = json.loads((repo / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["goal-memory"]
+
+    async def run(calls):
+        async with stdio_client(StdioServerParameters(**conf)) as (r, w), ClientSession(r, w) as c:
+            told = (await c.initialize()).instructions
+            tools = {t.name for t in (await c.list_tools()).tools}
+            return told, tools, [(await c.call_tool(n, a)).content[0].text for n, a in calls]
+    return lambda *calls: asyncio.run(run(calls))
+
+
+def note(kind, title, **more):
+    return "save_note", dict(type=kind, title=title, summary=f"{title} 요약", body="본문", **more)
+
+
+def find(query, **more):
+    return "search_notes", dict(query=query, **more)
+
+
+def test_tools_are_only_for_memory(talk):
+    told, tools, _ = talk()
+    assert tools == {"save_note", "update_note", "search_notes", "open_note"}
+    assert "주제는 하나만" in told and "담당" in told and "대체" in told and "DevGraph" in told
+
+
+def test_topics_are_asked_for_and_limited(talk):
+    *_, out = talk(note("아이디어", "상인"), note("아이디어", "전투", topics=["게임"]),
+                   ("update_note", dict(id="IDEA-001", summary="b", body="c", topics=["게임", "LLM"])),
+                   note("주제", "x"), note("담당", "x"), note("기록", "병원"),
+                   note("기록", "산책", topics=["건강", "운동", "생산성"]),
+                   ("update_note", dict(id="NOTE-001", summary="b", body="c", topics=["건강", "운동", "생산성"])))
+    assert "주제가 없습니다" in out[0] and "게임" in out[1]                    # 빠뜨리면 AI에게 바로 알린다
+    assert "게임, LLM" in out[2] and "NOTE-001" in out[5]
+    assert all(o.startswith("거부됨") for o in (out[3], out[4], out[6], out[7])) and "하나" in out[6]
+
+
+def test_new_area_names_are_shown_next_to_the_known_ones(talk):
+    *_, out = talk(note("작업", "정류장 표시", area="화면"), note("작업", "버튼", area="화 면"), note("작업", "글씨", area="UI"),
+                   note("작업", "빈 담당"), ("update_note", dict(id="TASK-003", summary="b", body="c", area="화면")))
+    assert "담당: 화면" in out[0] and "새 담당" not in out[1]
+    assert "새 담당을 만들었습니다: UI" in out[2] and "있는 담당: 화면" in out[2]
+    assert "담당이 없습니다" in out[3] and "화면" in out[3]
+    assert "담당: 화면" in out[4]
+    assert "주제가 없습니다" not in "".join(out)                              # 담당이 있으면 주제를 재촉하지 않는다
+
+
+def test_requests_keep_my_words(talk):
+    told, _, out = talk(note("요청", "지도 크게"), note("요청", "지도 크게", quote="지도좀 크게해줘 답답해"),
+                        note("결정", "지도 두 배", links=["이유:ASK-001"]), ("open_note", dict(id="ASK-001")), find("답답해"))
+    assert out[0].startswith("거부됨") and "quote" in out[0]
+    assert "ASK-001" in out[1] and "공통" in out[1]                            # 담당이 없으면 공통이라고 알린다
+    assert "지도좀 크게해줘 답답해" in out[3] and "결과: DEC-001 지도 두 배" in out[3] and "ASK-001" in out[4]
+    assert "요청" in told and "비밀번호" in told and "공통" in told
+
+
+def test_talk_outside_the_project_is_kept_apart(talk):
+    told, _, out = talk(note("기록", "병원", project="미분류", topics=["건강"]), note("결정", "저녁마다 걷기", project="미분류"), find("걷기", project="버스 게임"))
+    assert "미분류" in told and "담당" not in out[1] and out[1].startswith("저장됨") and ("거부됨" in out[2] or "결과 없음" in out[2])
+
+
+def test_search_tells_relations_and_what_is_in_force(talk):
+    *_, out = talk(
+        note("결정", "직접 그리기", area="화면"), note("결정", "공공데이터", area="화면", links=["대체:DEC-001"], quote="그냥 공공데이타 쓰자"),
+        note("문제", "느린 저장", area="서버"), note("작업", "묶어서 저장", area="서버", links=["해결: ISSUE-001", "DEC-002"]),
+        note("작업", "x", links=["비슷함:DEC-001"]), note("작업", "y", links=["DEC-099"]),
+        ("update_note", dict(id="TASK-001", summary="b", body="c", links=["이유:DEC-002"])),
+        find("그리기"), find("느린", project="버스 게임", area="서버"), find("느린", area="기획"), find("없는말"),
+        ("open_note", dict(id="DEC-002")), ("open_note", dict(id="DEC-001")))
+    assert out[4].startswith("거부됨") and "이유, 해결, 대체, 이어짐" in out[4] and out[5].startswith("거부됨")
+    first, head, *linked = out[7].splitlines()
+    assert first == "DEC-001 [결정] 직접 그리기: 직접 그리기 요약 → 바뀜. 지금은 DEC-002" and "연결" in head
+    assert linked[0] == "DEC-002 [결정] 공공데이터: 공공데이터 요약 (DEC-001의 새 내용)"
+    assert "TASK-001 [작업] 묶어서 저장: b (ISSUE-001의 해결)" in out[8] and "거부됨" in out[9] and "화면, 서버" in out[9]
+    assert out[10].startswith("결과 없음")
+    assert "그냥 공공데이타 쓰자" in out[11] and "담당: 화면" in out[11]
+    assert "예전 내용: DEC-001 직접 그리기" in out[11] and "결과: TASK-001 묶어서 저장" in out[11]
+    assert "지금은 DEC-002" in out[12]
 
 
 def hook(env, event, **data):
