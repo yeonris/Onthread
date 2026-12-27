@@ -14,7 +14,7 @@
 ![SQLite](https://img.shields.io/badge/SQLite-FTS5-003B57?logo=sqlite&logoColor=white)
 ![Markdown](https://img.shields.io/badge/Markdown-source-000000?logo=markdown&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-vanilla-F7DF1E?logo=javascript&logoColor=black)
-![pytest](https://img.shields.io/badge/tests-237_passed-2ea44f?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/tests-249_passed-2ea44f?logo=pytest&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 <img src="docs/images/project-map.png" alt="프로젝트에서 공통과 담당, 요청, 결정, 작업으로 갈라지는 블록 지도" width="920">
@@ -42,7 +42,7 @@ Onthread는 이렇게 풉니다.
 | 기능 | 내용 |
 |---|---|
 | 노트 저장 | 요청, 결정, 문제, 작업, 아이디어, 기록 등을 마크다운 파일로 저장한다 |
-| 뜻이 있는 연결 | `이유`, `해결`, `대체`, `이어짐` 네 가지 관계로 잇는다. 바뀐 결정을 찾으면 지금 결정의 번호가 함께 나온다 |
+| 뜻이 있는 연결 | `reason`(이유), `solves`(해결), `replaces`(대체), `follows`(이어짐) 네 가지 관계로 잇는다. 바뀐 결정을 찾으면 지금 결정의 번호가 함께 나온다 |
 | 적은 토큰으로 검색 | 한 줄 요약만 돌려주고, 상위 결과에 이어진 노트를 최대 5개 덧붙인다 |
 | 담당별 기억 | 하위 에이전트에는 맡은 분야의 기억과 프로젝트 공통만 넣는다 |
 | 저장 누락 알림 | 파일을 바꾸고도 저장한 노트가 없으면 끝날 때 한 번 알린다 |
@@ -87,18 +87,20 @@ flowchart TB
 - **공통**은 담당이 없는, 프로젝트 전체에 걸린 노트입니다.
 - **요청**은 사용자가 한 말입니다. 원문을 남기고, 그 말 때문에 정한 것과 한 일을 잇습니다.
 
+노트의 종류와 관계 이름은 영어로 저장합니다. 제목과 내용은 쓴 언어 그대로입니다. 전에 한국어 이름으로 저장한 노트도 읽고, 그 노트를 고칠 때 영어 이름으로 바꿉니다.
+
 노트 하나는 이런 파일입니다.
 
 ```yaml
 id: TASK-001
-type: 작업
+type: task
 title: 전문 검색 넣기
 summary: 3초에서 0.1초로 줄었다
 project: '[[PRJ-001 독서 기록 앱]]'
 area: '[[AREA-001 서버]]'
-이유:
+reason:
 - '[[DEC-003 본문까지 색인]]'
-해결:
+solves:
 - '[[ISSUE-001 검색이 느림]]'
 ```
 
@@ -155,18 +157,18 @@ python setup_project.py --repo /개발할/프로젝트 --project "프로젝트 �
 
 | 적는 법 | 뜻 |
 |---|---|
-| `이유:DEC-001` | 그 결정 때문에 했다 |
-| `해결:ISSUE-001` | 그 문제를 풀었다 |
-| `대체:DEC-001` | 예전 결정을 바꿨다 |
-| `이어짐:TASK-001` | 그다음에 한 일이다 |
+| `reason:DEC-001` | 그 결정 때문에 했다 |
+| `solves:ISSUE-001` | 그 문제를 풀었다 |
+| `replaces:DEC-001` | 예전 결정을 바꿨다 |
+| `follows:TASK-001` | 그다음에 한 일이다 |
 
 "제목 색인"을 찾으면 AI는 이만큼만 읽습니다. 예전 결정이 먼저 나와도 바뀐 것을 바로 압니다.
 
 ```
-DEC-002 [결정] 제목만 색인: 본문은 색인하지 않는다 → 바뀜. 지금은 DEC-003
-DEC-003 [결정] 본문까지 색인: 메모 내용으로도 찾는다
+DEC-002 [decision] 제목만 색인: 본문은 색인하지 않는다 → 바뀜. 지금은 DEC-003
+DEC-003 [decision] 본문까지 색인: 메모 내용으로도 찾는다
 연결된 노트:
-TASK-001 [작업] 전문 검색 넣기: 3초에서 0.1초로 줄었다 (DEC-003의 결과)
+TASK-001 [task] 전문 검색 넣기: 3초에서 0.1초로 줄었다 (DEC-003: result)
 ```
 
 ## 훅
@@ -199,7 +201,7 @@ Claude Code에서만 동작합니다. 다른 MCP 앱은 도구와 안내문만 �
 
 ## 폰과 합치기
 
-화면의 목록 → 내보내기에서 복사한 내용을 `notes.json`으로 저장하고 실행합니다. 돌려보낼 때는 `export`로 만든 파일의 내용을 화면의 가져오기에 붙여넣습니다.
+화면의 List → Export에서 복사한 내용을 `notes.json`으로 저장하고 실행합니다. 돌려보낼 때는 `export`로 만든 파일의 내용을 화면의 Import에 붙여넣습니다.
 
 ```bash
 python transfer.py import notes.json --dry-run    # 바뀔 것만 본다
@@ -223,7 +225,7 @@ python transfer.py export notes.json
 
 마지막 열은 추정값입니다. 검색 정확도는 임시 질문으로만 쟀습니다. 노트와 같은 단어로 물으면 10개 중 10개, 다른 단어로 물으면 10개 중 5개가 상위 3개 안에 들었습니다.
 
-자동 테스트 237개가 Windows 11, Python 3.14에서 통과했습니다.
+자동 테스트 249개가 Windows 11, Python 3.14에서 통과했습니다.
 
 ```bash
 pip install playwright      # 화면 테스트에 필요하다. 크롬도 있어야 한다
@@ -259,6 +261,7 @@ Onthread/
 ## 한계
 
 - 초기 버전입니다. 저장 형식과 명령이 바뀔 수 있습니다.
+- 화면은 영어로만, 서버의 안내문과 `docs/`는 한국어로만 되어 있습니다.
 - AI가 저장을 빠뜨릴 수 있습니다. 얼마나 빠뜨리는지는 아직 재지 않았습니다.
 - 뜻은 같지만 단어가 전혀 다르면 찾지 못할 수 있습니다.
 - 사용자가 한 말이라고 적힌 문장이 진짜인지 확인하지 않습니다.
