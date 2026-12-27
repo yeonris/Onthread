@@ -154,9 +154,9 @@ Connect the project that should have a memory. Running this again does not dupli
 python setup_project.py --repo /path/to/your/project --project "Project name"
 ```
 
-Run `claude` in that folder and approve the `goal-memory` server when asked.
+Run `claude` in that folder and approve the `onthread` server when asked.
 
-- Notes are saved in `~/goal-memory-vault`. Add `--vault` to use another folder.
+- Notes are saved in `~/onthread-vault`. Add `--vault` to use another folder.
 - `.mcp.json` and `.claude/settings.local.json` contain paths from your computer, so keep them out of git.
 
 ## Usage

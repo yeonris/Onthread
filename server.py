@@ -5,9 +5,9 @@ from mcp.server.mcpserver import MCPServer
 
 from store import BODY_MAX, KOREAN, STRAY, Store, StoreError
 
-PROJECT = os.environ.get("GOAL_PROJECT", "")
-store = Store(os.environ.get("GOAL_MEMORY_DIR", "~/goal-memory-vault"))
-mcp = MCPServer("goal-memory", instructions=(
+PROJECT = os.environ.get("ONTHREAD_PROJECT", "")
+store = Store(os.environ.get("ONTHREAD_DIR", "~/onthread-vault"))
+mcp = MCPServer("onthread", instructions=(
     "This is a long-term memory shared by many sessions and agents. When something worth keeping comes up, save it with save_note without being asked. "
     "Write notes in the language the user writes in, and keep the type and relation names in English. "
     "Things that happened in daily life or at work, things learned, and things about people or appointments are a record. A thought the user wants to try is an idea. "

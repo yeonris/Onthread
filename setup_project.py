@@ -18,7 +18,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True, help="folder of the project to connect")
     ap.add_argument("--project", required=True, help="project name to use in the notes")
-    ap.add_argument("--vault", default="~/goal-memory-vault", help="folder to save notes in")
+    ap.add_argument("--vault", default="~/onthread-vault", help="folder to save notes in")
     a = ap.parse_args()
     repo, vault = Path(a.repo).expanduser().resolve(), Path(a.vault).expanduser().resolve()
     if not repo.is_dir():
@@ -27,9 +27,12 @@ def main():
         sys.exit("Keep the note folder outside the project folder.")
     mcp_file, set_file = repo / ".mcp.json", repo / ".claude" / "settings.local.json"
     mcp, settings = load(mcp_file), load(set_file)
-    mcp.setdefault("mcpServers", {})["goal-memory"] = {
+    servers = mcp.setdefault("mcpServers", {})
+    for name in [n for n, s in servers.items() if str(HERE / "server.py") in s.get("args", [])]:      # remove this server under any earlier name
+        del servers[name]
+    servers["onthread"] = {
         "command": sys.executable, "args": [str(HERE / "server.py")],
-        "env": {"GOAL_MEMORY_DIR": str(vault), "GOAL_PROJECT": a.project}}
+        "env": {"ONTHREAD_DIR": str(vault), "ONTHREAD_PROJECT": a.project}}
     script = str(HERE / "hook.py")
     handler = {"type": "command", "command": sys.executable, "timeout": 30,
                "args": [script, "--vault", str(vault), "--project", a.project]}
@@ -40,7 +43,7 @@ def main():
             del hooks[event]
     for event, matcher in (("SessionStart", "startup|clear|compact"), ("SubagentStart", ""),
                            ("PreToolUse", "Edit|Write|NotebookEdit|Bash|PowerShell"),
-                           ("PostToolUse", "Edit|Write|NotebookEdit|mcp__goal-memory__save_note|mcp__goal-memory__update_note"),
+                           ("PostToolUse", "Edit|Write|NotebookEdit|mcp__onthread__save_note|mcp__onthread__update_note"),
                            ("Stop", "")):
         hooks[event] = hooks.get(event, []) + [{**({"matcher": matcher} if matcher else {}), "hooks": [handler]}]
     set_file.parent.mkdir(exist_ok=True)

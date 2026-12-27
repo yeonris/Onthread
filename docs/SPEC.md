@@ -130,6 +130,14 @@ The public repository is in English by default, so the note types, the relations
 - The length limits of the text hooks add stay the same.
 - Labels already written into the body of earlier notes (`완료 기준`, `확인한 것`, `예전 상태`) stay, because they are content. Changing them would make the same note look different on the phone and the PC.
 
+### S8. One name (done 2026-12-27)
+
+The project was first called goal-memory. That name is replaced everywhere, so what people approve and see matches Onthread.
+
+- The MCP server is `onthread`, the default note folder is `~/onthread-vault`, and the settings are `ONTHREAD_DIR` and `ONTHREAD_PROJECT`.
+- Running setup again removes this server's entry under any earlier name, so it is not connected twice.
+- An existing `~/goal-memory-vault` is not moved. Its owner renames the folder, or passes it with `--vault`.
+
 ### M2. Import conversation files (REQ-005)
 
 The format is decided after seeing a real export file from the user. **This does not start before that file arrives.**

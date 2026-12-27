@@ -137,9 +137,9 @@ pip install -r requirements.txt
 python setup_project.py --repo /개발할/프로젝트 --project "프로젝트 이름"
 ```
 
-그 폴더에서 `claude`를 실행하고, 처음 물어볼 때 `goal-memory` 서버를 승인하면 됩니다.
+그 폴더에서 `claude`를 실행하고, 처음 물어볼 때 `onthread` 서버를 승인하면 됩니다.
 
-- 노트는 `~/goal-memory-vault`에 쌓입니다. 다른 폴더를 쓰려면 `--vault`를 붙입니다.
+- 노트는 `~/onthread-vault`에 쌓입니다. 다른 폴더를 쓰려면 `--vault`를 붙입니다.
 - `.mcp.json`과 `.claude/settings.local.json`에는 이 컴퓨터의 경로가 들어가므로 git에 올리지 마세요.
 
 ## 사용법

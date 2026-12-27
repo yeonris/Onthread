@@ -26,6 +26,6 @@ Answer the user in Korean, briefly and directly. Give no groundless praise, and 
 - Notes are saved through `Store.save` and `Store._write`. IDs are assigned only while holding the lock.
 - Imports (`transfer.py import`) are run by a person in a terminal. Do not make them an MCP tool.
 - Add a new dependency only after giving the reason and getting permission.
-- `~/goal-memory-vault` holds real records. Run tests only in temporary folders.
+- `~/onthread-vault` holds real records. Run tests only in temporary folders.
 - The rules for merging notes exist identically in `transfer.py` and `artifact/index.html`. Change both together.
 - Keep `artifact/index.html` a single file. External requests are blocked, saving uses only `claude.use("db")`, and sorting uses only `claude.use("sample")`. Note contents go on screen through `esc()`.

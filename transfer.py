@@ -323,7 +323,7 @@ def main(argv=None):
     ap.add_argument("file", type=Path)
     ap.add_argument("--dry-run", action="store_true", help="only show what would change")
     ap.add_argument("--prefer", choices=["file", "vault"], default="", help="which side to use for notes changed on both")
-    ap.add_argument("--vault", default=os.environ.get("GOAL_MEMORY_DIR", "~/goal-memory-vault"))
+    ap.add_argument("--vault", default=os.environ.get("ONTHREAD_DIR", "~/onthread-vault"))
     a = ap.parse_args(argv)
     try:
         if a.command == "import":

@@ -30,15 +30,18 @@ def test_setup_connects_once_and_keeps_other_settings(env):
     old = {"type": "command", "command": "python", "args": [str(HERE / "hook.py"), "--repo", "x"]}      # a hook added by an earlier version
     settings.write_text(json.dumps({"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}, {"hooks": [old]}],
                                                             "UserPromptSubmit": [{"hooks": [old]}]}}))
+    server = {"command": "python", "args": [str(HERE / "server.py")]}                                    # the same server under an earlier name
+    (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"earlier-name": server, "mine": {"command": "x"}}}))
     for _ in range(2):
         setup(repo, vault)
+    assert set(json.loads((repo / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]) == {"mine", "onthread"}
     saved = json.loads(settings.read_text(encoding="utf-8"))
     assert saved["model"] == "x" and len(saved["hooks"]["Stop"]) == 2           # the user's own hook stays
     assert set(saved["hooks"]) == {"SessionStart", "SubagentStart", "PreToolUse", "PostToolUse", "Stop"}   # no hook on messages
     start, = saved["hooks"]["SessionStart"]
     assert start["matcher"] == "startup|clear|compact"
     seen, = saved["hooks"]["PostToolUse"]
-    assert {"Edit", "Write", "mcp__goal-memory__save_note", "mcp__goal-memory__update_note"} <= set(seen["matcher"].split("|"))
+    assert {"Edit", "Write", "mcp__onthread__save_note", "mcp__onthread__update_note"} <= set(seen["matcher"].split("|"))
     guard, = saved["hooks"]["PreToolUse"]
     assert {"Bash", "PowerShell", "Edit", "Write"} <= set(guard["matcher"].split("|"))
 
@@ -50,7 +53,7 @@ def talk(env):
     from mcp.client.stdio import stdio_client
     repo, vault = env
     setup(repo, vault)
-    conf = json.loads((repo / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["goal-memory"]
+    conf = json.loads((repo / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["onthread"]
 
     async def run(calls):
         async with stdio_client(StdioServerParameters(**conf)) as (r, w), ClientSession(r, w) as c:
@@ -257,7 +260,7 @@ def edited(env, **more):
 
 
 def saved_note(env, answer="Saved: TASK-009", **more):
-    return hook(env, "PostToolUse", tool_name="mcp__goal-memory__save_note", tool_response=[{"type": "text", "text": answer}], **more)
+    return hook(env, "PostToolUse", tool_name="mcp__onthread__save_note", tool_response=[{"type": "text", "text": answer}], **more)
 
 
 def test_missing_note_is_told_once(env, filled):
@@ -331,9 +334,9 @@ def test_vault_is_closed_however_the_path_is_written(env, denied):
 
 def test_home_shortcuts_to_the_vault_are_closed():
     import hook as h
-    vault = Path.home() / "goal-memory-vault"
-    for path in ("~/goal-memory-vault", "$HOME/goal-memory-vault", "${HOME}/goal-memory-vault/a.md",
-                 "$env:USERPROFILE\\goal-memory-vault", "%USERPROFILE%\\goal-memory-vault"):
+    vault = Path.home() / "onthread-vault"
+    for path in ("~/onthread-vault", "$HOME/onthread-vault", "${HOME}/onthread-vault/a.md",
+                 "$env:USERPROFILE\\onthread-vault", "%USERPROFILE%\\onthread-vault"):
         assert h.forbidden({"command": f"type {path}"}, vault), path
     assert not h.forbidden({"command": "ls ~/projects"}, vault)
 

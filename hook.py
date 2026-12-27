@@ -29,7 +29,7 @@ def forbidden(tool, vault):
     """The reason if it must be blocked, otherwise empty."""
     path, command = tool.get("file_path") or tool.get("notebook_path"), tool.get("command", "")
     if path and Path(path).resolve().is_relative_to(vault):
-        return "The note folder can only be changed with the goal-memory tools."
+        return "The note folder can only be changed with the Onthread tools."
     if re.search(PERSON_ONLY, command, re.S):
         return "Imports are run by the user in a terminal."
     text, full = flat(command), flat(vault)
@@ -38,7 +38,7 @@ def forbidden(tool, vault):
         places.append(re.escape(f"/{full[0]}{full[2:]}"))              # /c/... in Git Bash
     if vault.is_relative_to(Path.home()):
         places.append("(?i:" + HOME + ")" + re.escape(full[len(flat(Path.home())):]))
-    return "The note folder can only be used through the goal-memory tools." if re.search("|".join(places), text) else ""
+    return "The note folder can only be used through the Onthread tools." if re.search("|".join(places), text) else ""
 
 
 # ---------- was something left unsaved ----------
@@ -50,7 +50,7 @@ MISSING = ("Files changed, but no note was saved. If the next session should kno
 class Marks:
     """A temp file per session that says whether files changed. Its name and content hold no conversation or path."""
     def __init__(self, session):
-        self.dir = Path(tempfile.gettempdir()) / "goal-memory"
+        self.dir = Path(tempfile.gettempdir()) / "onthread"
         self.path = self.dir / (hashlib.sha256(str(session).encode()).hexdigest()[:24] + ".json")
         try:
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -91,7 +91,7 @@ def state_of(folder):
 
 
 def after_tool(data, marks, folder):
-    if "goal-memory" not in data.get("tool_name", ""):
+    if "onthread" not in data.get("tool_name", ""):
         marks.set(edited=True)
     elif re.search(r"(?:Saved|Updated): [A-Z]+-\d", json.dumps(data.get("tool_response"), ensure_ascii=False)):
         marks.set(edited=False, told=False, state=state_of(folder))
@@ -150,5 +150,5 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8")
         main(json.loads(sys.stdin.buffer.read().decode("utf-8")), ap.parse_known_args()[0])   # ignore other values from earlier settings
     except Exception as e:
-        print(f"goal-memory hook error: {e}", file=sys.stderr)
+        print(f"onthread hook error: {e}", file=sys.stderr)
         sys.exit(1)

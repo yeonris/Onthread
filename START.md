@@ -14,7 +14,7 @@ venv/bin/python setup_project.py --repo /path/to/your/project --project "Project
 
 On Windows, use `venv\Scripts\python` instead of `venv/bin/python`. The automated tests passed on Windows 11, but these install steps have not been followed there exactly as written.
 
-Run `claude` in your project folder and approve the `goal-memory` server.
+Run `claude` in your project folder and approve the `onthread` server.
 
 ## Working on this repository
 

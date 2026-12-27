@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ["GOAL_MEMORY_DIR"] = tempfile.mkdtemp()
+os.environ["ONTHREAD_DIR"] = tempfile.mkdtemp()
 import server  # noqa: E402
 
 random.seed(1)
