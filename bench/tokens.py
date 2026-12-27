@@ -1,4 +1,4 @@
-"""메모 수에 따라 모델이 읽는 양을 잰다. python bench/tokens.py && node bench/count.js"""
+"""Measure how much a model reads as notes grow. python bench/tokens.py && node bench/count.js"""
 import json
 import os
 import random
@@ -18,8 +18,8 @@ SENT = ["사용자가 채팅으로 말한 내용을 기준으로 처리 방식�
         "모바일 화면에서도 같은 결과가 보여야 한다.", "관련 결정은 이전 회의 내용을 근거로 한다.",
         "응답은 2초 안에 돌아와야 하고 넘으면 안내를 띄운다.", "데이터는 마크다운 원본에 남기고 색인은 다시 만든다."]
 s, n, out = server.store, 0, {}
-pick, made = random.Random(2), []         # 노트마다 앞의 노트 0~2개에 연결한다
-sync, s.sync = s.sync, lambda: None      # 대량 생성 중에는 매번 훑지 않는다
+pick, made = random.Random(2), []         # link each note to 0-2 earlier notes
+sync, s.sync = s.sync, lambda: None      # no scan per note while generating many
 for target in (100, 1000, 5000):
     while n < target:
         t, a = random.choice(TOPIC), random.choice(ACT)

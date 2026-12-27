@@ -1,4 +1,4 @@
-"""마크다운 노트가 원본, SQLite는 언제든 다시 만들 수 있는 검색 색인."""
+"""Markdown notes are the source. SQLite is a search index that can be rebuilt at any time."""
 import contextlib
 import datetime
 import os
@@ -12,21 +12,21 @@ import yaml
 
 PREFIX = {"project": "PRJ", "area": "AREA", "topic": "TOPIC", "request": "ASK", "record": "NOTE", "idea": "IDEA", "mechanism": "HOW",
           "decision": "DEC", "issue": "ISSUE", "task": "TASK", "log": "LOG"}
-FRAME = ("project", "area", "topic")       # 노트를 묶는 종류. 다른 노트에 담당이나 주제로 붙는다
-# 관계: (이 노트에서 본 상대, 상대에서 본 이 노트). artifact/index.html에도 같은 이름이 있다.
+FRAME = ("project", "area", "topic")       # types that group notes. Other notes carry them as an area or a topic
+# Relations: (the other note seen from this one, this note seen from the other). artifact/index.html has the same names.
 RELS = {"reason": ("reason", "result"), "solves": ("issue solved", "solved by"), "replaces": ("earlier version", "newer version"),
         "follows": ("earlier work", "later work")}
-# 처음에는 종류와 관계를 한국어로 저장했다. 읽을 때 영어 이름으로 바꾼다. artifact/index.html의 KO와 같다.
+# Types and relations were first stored in Korean. They are converted to English when read. Same as KO in artifact/index.html.
 KOREAN = {"프로젝트": "project", "담당": "area", "주제": "topic", "요청": "request", "기록": "record", "아이디어": "idea",
           "동작방식": "mechanism", "결정": "decision", "문제": "issue", "작업": "task", "진행": "log",
           "이유": "reason", "해결": "solves", "대체": "replaces", "이어짐": "follows"}
-STRAY, OLD_STRAY = "Unsorted", "미분류"      # 어느 프로젝트의 일도 아닌 이야기. 화면에서는 대화 칸에 나온다
+STRAY, OLD_STRAY = "Unsorted", "미분류"      # talk that belongs to no project. The page shows it in the talk pane
 SCHEMA = 4
 SUMMARY_MAX = 120
-TOPIC_MAX, TOPIC_LEN = 3, 30        # 노트 하나에 붙이는 주제 수, 주제와 담당 이름의 길이
-BODY_MAX = 2000                    # 노트 하나를 열 때 돌려주는 최대 글자 수
-NEAR_FROM, NEAR_EACH, NEAR_MAX = 3, 3, 5   # 검색 상위 몇 개에서, 하나당 몇 개씩, 모두 몇 개까지 연결된 노트를 덧붙일지
-BUSY_WAIT = 3                      # 다른 세션이 쓰는 파일을 기다리는 최대 시간(초)
+TOPIC_MAX, TOPIC_LEN = 3, 30        # topics per note, length of a topic or area name
+BODY_MAX = 2000                    # most characters returned when a note is opened
+NEAR_FROM, NEAR_EACH, NEAR_MAX = 3, 3, 5   # linked notes added to a search: from how many top results, how many each, how many in all
+BUSY_WAIT = 3                      # longest wait for a file used by another session, in seconds
 ID_RE = re.compile(r"[A-Z]+-\d+")
 
 
@@ -35,7 +35,7 @@ class StoreError(ValueError):
 
 
 def tokens(text):
-    """한글은 두 글자씩 잘라 조사(목표를/목표가)가 달라도 찾게 한다."""
+    """Cut Korean into two-character pieces, so a word is found whatever particle follows it (목표를/목표가)."""
     out = []
     for word in re.findall(r"[a-z0-9_]+|[가-힣]+", text.lower()):
         if "가" <= word[0] <= "힣" and len(word) > 1:
@@ -50,12 +50,12 @@ def one_line(text):
 
 
 def now():
-    """아티팩트와 같은 모양의 시각. 예: 2026-12-26T06:55:00.000Z"""
+    """The time in the same shape as the artifact, such as 2026-12-26T06:55:00.000Z"""
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def steady(path, fn):
-    """Windows는 다른 세션이 읽거나 바꾸는 중인 파일을 잠깐 거부한다. 풀릴 때까지 다시 해 본다."""
+    """Windows briefly refuses a file that another session is reading or replacing. Retry until it is free."""
     end, pause = time.monotonic() + BUSY_WAIT, .005
     while True:
         try:
@@ -76,14 +76,14 @@ def safe_name(text):
 
 
 def english(note):
-    """한국어 이름으로 적은 노트를 영어 이름으로. 파일의 관계 항목, 내보낸 파일의 type과 rels를 모두 본다."""
+    """Convert a note with Korean names to English ones. Covers relation fields in a file, and type and rels in an exported file."""
     if not isinstance(note, dict):
         return note
     name = lambda v: KOREAN.get(v, v) if isinstance(v, str) else v
     out = {}
     for k, v in note.items():
         new = name(k) if name(k) in RELS else k
-        if new in out and new in RELS:          # 손으로 두 이름을 모두 적었다
+        if new in out and new in RELS:          # someone wrote both names by hand
             out[new] = [x for part in (out[new], v) for x in (part if isinstance(part, list) else [part]) if x]
         else:
             out[new] = v
@@ -97,7 +97,7 @@ def english(note):
 
 
 def topic_key(name):
-    """대소문자와 띄어쓰기만 다른 주제나 담당은 같은 것이다. artifact/index.html에도 같은 규칙이 있다."""
+    """Topics or areas that differ only in case or spacing are the same. artifact/index.html has the same rule."""
     return "".join(str(name).split()).lower()
 
 
@@ -105,7 +105,7 @@ class Store:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True)
-        self._undo = None              # together() 안에서만 {파일: 이전 내용}
+        self._undo = None              # {file: earlier content}, only inside together()
         self.db = sqlite3.connect(self.root / ".index.db", check_same_thread=False, timeout=30)
         if self.db.execute("pragma user_version").fetchone()[0] != SCHEMA:
             self.db.executescript(f"""drop table if exists notes; drop table if exists links;
@@ -119,11 +119,11 @@ class Store:
         """)
         self.sync()
 
-    # ---------- 파일 <-> 색인 ----------
+    # ---------- files <-> index ----------
     def sync(self):
-        """옵시디언에서 고치거나 지운 파일을 색인에 반영한다."""
+        """Bring files edited or deleted in Obsidian into the index."""
         if self._undo is not None:
-            return                      # 묶어 쓰는 중이다. 여기서 확정하면 번호 잠금이 풀린다
+            return                      # writing as a group. A commit here would release the lock on IDs
         known = dict(self.db.execute("select path, mtime from notes"))
         seen = set()
         for path in self.root.rglob("*.md"):
@@ -134,7 +134,7 @@ class Store:
                 mtime = steady(path, path.stat).st_mtime_ns
                 if known.get(rel) != mtime:
                     self._index(path, rel, mtime)
-            except FileNotFoundError:           # 훑는 사이에 다른 세션이 지웠다
+            except FileNotFoundError:           # another session deleted it during the scan
                 continue
             seen.add(rel)
         for rel in set(known) - seen:
@@ -162,7 +162,7 @@ class Store:
     def _index(self, path, rel, mtime):
         meta, body = self._parse(path)
         if not meta or not meta.get("id"):
-            return                      # 이 도구가 만들지 않은 일반 메모는 건드리지 않음
+            return                      # leave ordinary notes not made by this tool alone
         nid = str(meta["id"])
         self._drop(nid)
         links = dict.fromkeys(re.findall(r"\[\[(" + ID_RE.pattern + ")", read_note(path)), "")
@@ -190,7 +190,7 @@ class Store:
 
     @contextlib.contextmanager
     def together(self):
-        """여러 노트를 한 번에 쓴다. 중간에 실패하면 파일과 색인을 모두 되돌린다."""
+        """Write several notes at once. If it fails halfway, roll back both files and index."""
         self.sync()
         self.db.execute("begin immediate")
         self._undo = {}
@@ -213,7 +213,7 @@ class Store:
             self._undo[path] = steady(path, path.read_bytes) if path.exists() else None
         path.parent.mkdir(parents=True, exist_ok=True)
         front = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=10000)
-        tmp = path.with_suffix(f".{secrets.token_hex(4)}.tmp")      # 같은 노트를 동시에 고쳐도 겹치지 않는다
+        tmp = path.with_suffix(f".{secrets.token_hex(4)}.tmp")      # no clash when the same note is edited at once
         try:
             tmp.write_text(f"---\n{front}---\n\n{body.strip()}\n", encoding="utf-8")
             steady(path, lambda: os.replace(tmp, path))
@@ -225,7 +225,7 @@ class Store:
             self.db.commit()
 
     def _next_id(self, kind):
-        # 지운 노트라도 아직 가리키는 연결이 있으면 그 번호는 다시 쓰지 않는다. 엉뚱한 노트에 이어진다.
+        # Do not reuse the ID of a deleted note while a link still points to it. The link would lead to the wrong note.
         like = PREFIX[kind] + "-%"
         nums = [int(i.split("-")[1]) for (i,) in
                 self.db.execute("select id from notes where id like ? union select dst from links where dst like ?", (like, like))]
@@ -243,7 +243,7 @@ class Store:
         names = [t for (t,) in self.db.execute("select title from notes where type='project'")]
         raise StoreError(f"there is no project '{name}'. Existing projects: {', '.join(names) or 'none'}")
 
-    # ---------- 주제 ----------
+    # ---------- topics ----------
     def topics(self):
         return self.db.execute("select id,title from notes where type='topic' order by id").fetchall()
 
@@ -262,22 +262,22 @@ class Store:
         return clean
 
     def _topic_ids(self, clean):
-        """있는 주제를 찾고, 없으면 만든다."""
+        """Find an existing topic, or create it."""
         find = lambda k: next((i for i, t in self.topics() if topic_key(t) == k), None)
         out = []
         for k, name in clean.items():
             try:
                 out.append(find(k) or self.save("topic", name, name, ""))
-            except StoreError:                  # 다른 세션이 방금 같은 주제를 만들었다
+            except StoreError:                  # another session just created the same topic
                 self.sync()
                 if not find(k):
                     raise
                 out.append(find(k))
         return out
 
-    # ---------- 담당 ----------
+    # ---------- areas ----------
     def areas(self, project):
-        """프로젝트의 담당과 노트 수."""
+        """The areas of a project and their note counts."""
         return self.db.execute("select a.id,a.title,(select count(*) from notes n where n.area=a.id) from notes a "
                                "where a.type='area' and a.project=? order by a.id", (self.project_id(project),)).fetchall()
 
@@ -297,19 +297,19 @@ class Store:
         return name
 
     def _area_id(self, name, pid):
-        """있는 담당을 찾고, 없으면 만든다."""
+        """Find an existing area, or create it."""
         find = lambda: next((i for i, t, _ in self.areas(pid) if topic_key(t) == topic_key(name)), None)
         try:
             return find() or self.save("area", name, name, "", pid)
-        except StoreError:                      # 다른 세션이 방금 같은 담당을 만들었다
+        except StoreError:                      # another session just created the same area
             self.sync()
             if not find():
                 raise
             return find()
 
-    # ---------- 연결과 관계 ----------
+    # ---------- links and relations ----------
     def _check_links(self, links, rels, nid=""):
-        """관계까지 합친 {ID: 관계}. 관계가 없으면 빈칸."""
+        """{ID: relation} for all links. Empty if a link has no relation."""
         out = {**dict.fromkeys(links, ""), **{i: KOREAN.get(k, k) for i, k in (rels or {}).items()}}
         for i, kind in out.items():
             if kind and kind not in RELS:
@@ -321,7 +321,7 @@ class Store:
         return out
 
     def _put_links(self, meta, links):
-        """있던 연결에 더해 적는다. 뜻 있는 관계는 그 이름의 항목에, 나머지는 related에 둔다."""
+        """Add to the existing links. A relation goes into the field with its name, the rest into related."""
         have = {}
         for kind in ("", *RELS):
             value = meta.pop(kind or "related", None) or []
@@ -336,7 +336,7 @@ class Store:
                 meta[kind or "related"] = found
 
     def newest(self, nid):
-        """이 노트를 대신하는, 지금 유효한 노트. 바뀐 적이 없으면 빈칸."""
+        """The note in force that replaces this one. Empty if it was never replaced."""
         seen, at = {nid}, nid
         while True:
             row = self.db.execute("select n.id from links l join notes n on n.id=l.src where l.dst=? and l.kind='replaces' "
@@ -347,14 +347,14 @@ class Store:
             seen.add(at)
 
     def relation(self, nid, other):
-        """nid에서 본 other의 뜻. 뜻 없는 연결이면 빈칸."""
+        """What other means to nid. Empty for a link without a meaning."""
         if self.newest(nid) == other:
             return RELS["replaces"][1]
         rows = self.db.execute("select kind,0 from links where src=? and dst=? union all select kind,1 from links "
                                "where src=? and dst=?", (nid, other, other, nid)).fetchall()
         return ", ".join(dict.fromkeys(RELS[k][back] for k, back in rows if k))
 
-    # ---------- 저장 ----------
+    # ---------- saving ----------
     def _refuse_same(self, kind, title, pid):
         same = self.db.execute("select id from notes where type=? and title=? and project=?",
                                (kind, title, pid)).fetchone()
@@ -362,7 +362,7 @@ class Store:
             raise StoreError(f"this title already exists: {same[0]}. Open it and use update_note.")
 
     def save(self, kind, title, summary, body, project="", links=(), topics=(), area="", rels=None, quote=""):
-        """rels는 {ID: 관계}. links에 없어도 이어진다. quote는 사용자가 한 말 원문이다."""
+        """rels is {ID: relation} and links even IDs missing from links. quote is the user's original words."""
         self.sync()
         kind = KOREAN.get(kind, kind)
         if kind not in PREFIX:
@@ -381,11 +381,11 @@ class Store:
         names, area = self._topic_names(topics), self._area_name(area, kind, project)
         links = self._check_links(links, rels)
         pid = self.project_id(project, create=True) if project and kind not in ("project", "topic") else ""
-        if names or area:                       # 노트가 거부될 때 주제나 담당만 남지 않게 먼저 확인한다
+        if names or area:                       # check first, so a refused note leaves no topic or area behind
             self._refuse_same(kind, title, pid)
         links.update(dict.fromkeys(self._topic_ids(names), ""))
         aid = self._area_id(area, pid) if area else ""
-        self.db.execute("begin immediate")      # 다른 세션과 번호가 겹치지 않게 저장이 끝날 때까지 잠근다
+        self.db.execute("begin immediate")      # hold the lock until saved, so IDs do not clash with another session
         try:
             return self._save_locked(kind, title, summary, body, pid, aid, links, quote)
         except BaseException:
@@ -416,7 +416,7 @@ class Store:
         return self.root / (safe_name(project).strip(" .") or STRAY) / f"{name}.md"
 
     def update(self, nid, summary, body, topics=None, area=None, links=(), rels=None):
-        """topics와 area가 None이면 그대로 두고, 값이 있으면 그것으로 바꾼다. links와 rels는 있던 연결에 더한다."""
+        """topics and area are kept if None and replaced if given. links and rels are added to the existing links."""
         self.sync()
         row = self._row(nid)
         if not one_line(summary) or len(one_line(summary)) > SUMMARY_MAX:
@@ -448,7 +448,7 @@ class Store:
     def body(self, nid):
         return self._parse(self.root / self._row(nid)["path"])[1]
 
-    # ---------- 찾기: 짧은 목록 -> 필요한 것만 열기 ----------
+    # ---------- finding: a short list -> open only what is needed ----------
     def search(self, query, project="", limit=8, area=""):
         self.sync()
         aid = ""
@@ -475,9 +475,9 @@ class Store:
         return self.db.execute(sql, (*args, max(1, min(limit, 20)))).fetchall()
 
     def nearby(self, found, project=""):
-        """검색한 노트에 바로 연결된 노트. 검색한 말이 없어도 나온다. 끝 칸은 이어진 검색 결과의 ID다.
-        바뀐 노트를 찾았으면 지금 유효한 노트가 맨 앞이다. 프로젝트는 모든 노트와 이어져 있어 따라가지 않고,
-        주제와 담당은 직접 찾았을 때만 따라간다."""
+        """Notes linked directly to the notes found, even without the search words. The last column is the ID of the result they hang from.
+        If a replaced note was found, the note in force comes first. Projects are linked to every note, so they are not followed.
+        Topics and areas are followed only when the search found them directly."""
         pid = self.project_id(project) if project else ""
         top = [r[0] for r in found if r[1] != "project"][:NEAR_FROM]
         seen, out = {r[0] for r in found}, []

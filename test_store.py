@@ -26,7 +26,7 @@ def test_graph_and_search(s):
     assert (idea, dec) == ("IDEA-001", "DEC-001")
     assert "[[IDEA-001 대화 잊지 않기]]" in next(s.root.rglob("DEC-001*.md")).read_text(encoding="utf-8")
     assert {n[0] for n in s.open(idea)[2]} == {"PRJ-001", "DEC-001"}
-    assert s.search("이탈이 생기는 문제")[0][0] == idea          # 조사가 달라도 찾음
+    assert s.search("이탈이 생기는 문제")[0][0] == idea          # found with a different particle
     assert s.search('"; drop * (') is not None and s.search("!!") == []
     with pytest.raises(StoreError):
         s.save("decision", "자동 저장", "x", "y", "저장소")
@@ -64,7 +64,7 @@ def test_two_sessions_never_share_an_id(s):
 
 
 def refuse(monkeypatch, where, name, times):
-    """다른 세션이 파일을 쓰는 동안처럼 처음 몇 번만 거부한다."""
+    """Refuse only the first few times, as while another session writes the file."""
     real, left = getattr(where, name), [times]
 
     def call(path, *a, **k):
@@ -80,7 +80,7 @@ def refuse(monkeypatch, where, name, times):
 def test_file_busy_for_a_moment_is_tried_again(s, monkeypatch, where, name):
     idea, _ = make(s)
     path = next(s.root.rglob("IDEA-001*.md"))
-    path.write_text(path.read_text(encoding="utf-8") + "\n바나나\n", encoding="utf-8")       # 다시 읽게 한다
+    path.write_text(path.read_text(encoding="utf-8") + "\n바나나\n", encoding="utf-8")       # force another read
     left = refuse(monkeypatch, where, name, 3)
     assert s.save("decision", "새 결정", "요약", "본문", links=[idea]) == "DEC-002"
     s.update(idea, "고친 요약", "사과")
@@ -89,7 +89,7 @@ def test_file_busy_for_a_moment_is_tried_again(s, monkeypatch, where, name):
 
 def test_note_being_read_elsewhere_can_be_updated(s):
     idea, _ = make(s)
-    held = next(s.root.rglob("IDEA-001*.md")).open(encoding="utf-8")       # Windows는 읽는 중인 파일의 교체를 막는다
+    held = next(s.root.rglob("IDEA-001*.md")).open(encoding="utf-8")       # Windows blocks replacing a file that is being read
     threading.Timer(.3, held.close).start()
     s.update(idea, "고친 요약", "사과")
     assert s.search("사과")[0][0] == idea
@@ -160,7 +160,7 @@ def test_deleted_topic_number_is_not_given_to_another_topic(s):
 
 @pytest.fixture
 def merchant(s):
-    """상인 아이디어에 결정과 진행이 이어지고, 결정과 진행에는 '상인'이라는 말이 없다."""
+    """A decision and a log hang from the merchant idea, and neither contains the word '상인' (merchant)."""
     idea = s.save("idea", "말하는 상인", "지난 대화를 기억하는 상인", "본문", "앱", topics=["게임"])
     dec = s.save("decision", "작은 모델 사용", "PC에서 바로 돌린다", "본문", "앱", [idea])
     log = s.save("log", "시험해 봄", "답이 2초 걸린다", "본문", "앱", [dec])
@@ -176,7 +176,7 @@ def test_search_brings_linked_notes_without_the_words(s, merchant):
     idea, dec, log = merchant
     assert [r[0] for r in s.search("상인")] == [idea]
     assert s.nearby(s.search("상인")) == [(dec, "decision", "작은 모델 사용", "PC에서 바로 돌린다", idea)]
-    assert set(near(s, "작은 모델")) == {(idea, dec), (log, dec)}           # 양쪽 방향을 다 본다
+    assert set(near(s, "작은 모델")) == {(idea, dec), (log, dec)}           # both directions
     assert near(s, "없는말") == [] and s.nearby([]) == []
 
 
@@ -184,7 +184,7 @@ def test_linked_notes_are_few_and_never_repeat_the_results(s, merchant):
     idea, dec, _ = merchant
     more = [s.save("decision", f"상세 {i}", "요약", "본문", "앱", [idea]) for i in range(6)]
     got = near(s, "상인")
-    assert len(got) == 3 and got[0][0] == more[-1]                          # 하나가 자리를 다 차지하지 않고, 최근 것이 먼저다
+    assert len(got) == 3 and got[0][0] == more[-1]                          # no single result takes every place, and recent ones come first
     many = [s.save("idea", f"바나나 {i}", "요약", "본문", "앱") for i in range(5)]
     for i in many:
         for k in range(3):
@@ -205,11 +205,11 @@ def test_hubs_and_other_projects_are_not_brought(s, merchant):
     assert not [i for q in ("상인", "모델", "전투") for i, _ in near(s, q) if i.startswith(("PRJ", "TOPIC"))]
     s.save("project", "바나나", "바나나", "")
     s.save("decision", "딴 일", "요약", "본문", "바나나")
-    assert near(s, "바나나") == []                                          # 프로젝트에 딸린 노트는 관련 노트가 아니다
-    assert {i for i, _ in near(s, "게임")} == {idea, "IDEA-002"}             # 주제를 찾으면 그 주제의 노트가 나온다
+    assert near(s, "바나나") == []                                          # notes of a project are not related notes
+    assert {i for i, _ in near(s, "게임")} == {idea, "IDEA-002"}             # finding a topic shows its notes
 
 
-# ---------- 프로젝트의 담당 ----------
+# ---------- areas of a project ----------
 def text(s, nid):
     return (s.root / s._row(nid)["path"]).read_text(encoding="utf-8")
 
@@ -221,7 +221,7 @@ def test_area_belongs_to_one_project(s):
     assert s.area_of(one) == s.area_of(two) == s.area_of(three) == "화면"
     assert s._row(one)["area"] == s._row(two)["area"] == "AREA-001" and s._row(three)["area"] == "AREA-002"
     assert [(t, n) for _, t, n in s.areas("버스 게임")] == [("화면", 2)]
-    assert "area: '[[AREA-001 화면]]'" in text(s, one)                       # 옵시디언 그래프에서도 이어진다
+    assert "area: '[[AREA-001 화면]]'" in text(s, one)                       # also linked in the Obsidian graph
     assert {i for i, *_ in s.open("AREA-001")[2]} >= {one, two}
     with pytest.raises(StoreError, match="project"):
         s.save("task", "떠돌이", "요약", "본문", area="화면")
@@ -253,16 +253,16 @@ def test_search_can_be_narrowed_to_an_area(s):
     two = s.save("task", "느린 저장", "요약", "본문", "버스 게임", area="서버")
     assert {r[0] for r in s.search("느린", "버스 게임")} == {one, two}
     assert [r[0] for r in s.search("느린", "버스 게임", area="서버")] == [two]
-    with pytest.raises(StoreError, match="화면.*서버"):                      # 없는 담당이면 있는 것을 알려 준다
+    with pytest.raises(StoreError, match="화면.*서버"):                      # an unknown area lists the existing ones
         s.search("느린", "버스 게임", area="기획")
     with pytest.raises(StoreError, match="project"):
         s.search("느린", area="서버")
 
 
-# ---------- 관계 ----------
+# ---------- relations ----------
 @pytest.fixture
 def story(s):
-    """예전 결정 → 새 결정, 문제 → 해결한 작업 → 다음 작업."""
+    """Earlier decision → new decision, issue → task that solved it → next task."""
     old = s.save("decision", "지도는 직접 그린다", "요약", "본문", "버스 게임")
     new = s.save("decision", "공공데이터 사용", "요약", "본문", "버스 게임", rels={old: "replaces"})
     bug = s.save("issue", "정류장 저장이 느림", "요약", "본문", "버스 게임")
@@ -295,7 +295,7 @@ def test_replaced_note_points_to_the_one_in_force(s, story):
     last = s.save("decision", "유료 지도 사용", "요약", "본문", "버스 게임", rels={new: "replaces"})
     assert s.newest(old) == s.newest(new) == last
     s.update(last, "요약", "본문", rels={old: "follows"})
-    s.update(old, "요약", "본문", rels={last: "replaces"})                       # 서로 대체한다고 잘못 적어도 멈추지 않는다
+    s.update(old, "요약", "본문", rels={last: "replaces"})                       # two notes wrongly replacing each other do not cause a hang
     assert s.newest(new) in (old, last)
 
 
@@ -336,7 +336,7 @@ def test_request_needs_my_words(tmp_path):
     assert s.search("크게해줘")[0][0] == "ASK-001"
 
 
-# ---------- 한국어 이름으로 저장된 노트 ----------
+# ---------- notes stored with Korean names ----------
 def test_notes_with_korean_names_are_read_and_rewritten_only_when_changed(s, story):
     old, new, bug, fix, nxt = story
     s.save("record", "산책", "요약", "본문", "Unsorted", topics=["건강"])
@@ -354,7 +354,7 @@ def test_notes_with_korean_names_are_read_and_rewritten_only_when_changed(s, sto
     before = {p: p.read_bytes() for p in s.root.rglob("*.md")}
     again.update(fix, "고친 요약", "본문", links=[old])
     changed = [p for p in before if p.read_bytes() != before[p]]
-    assert [p.name.split()[0] for p in changed] == [fix]                    # 고친 노트만 영어로 다시 쓴다
+    assert [p.name.split()[0] for p in changed] == [fix]                    # only the edited note is rewritten in English
     meta = again.meta(fix)
     assert "type: task" in text(again, fix) and "solves:" in text(again, fix) and "해결:" not in text(again, fix) and meta["related"]
 

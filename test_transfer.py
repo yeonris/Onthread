@@ -1,4 +1,4 @@
-"""아티팩트와 PC 사이의 노트 옮기기. 모두 임시 폴더에서 돈다."""
+"""Moving notes between the artifact and the PC. Everything stays in temp folders."""
 import copy
 import json
 from pathlib import Path
@@ -8,7 +8,7 @@ import pytest
 import transfer
 from store import Store, StoreError
 
-OLD = json.loads((Path(__file__).parent / "docs/data/notes.json").read_text(encoding="utf-8"))       # 개발 추적이 있던 때의 형식
+OLD = json.loads((Path(__file__).parent / "docs/data/notes.json").read_text(encoding="utf-8"))       # the format from the time of development tracking
 DATA = {"format": 2, "exportedAt": OLD["exportedAt"], "notes": list(transfer.check(OLD)[0].values())}
 LATER = "2026-12-27T01:00:00.000Z"
 LATEST = "2026-12-28T01:00:00.000Z"
@@ -73,7 +73,7 @@ def test_same_id_but_another_note_gets_a_new_number(store, data):
     assert out["IDEA-001"]["title"] == "PC에서 적은 것" and out["IDEA-002"]["title"] == pick(data, "IDEA-001")["title"]
     assert out["HOW-001"]["links"] == ["IDEA-002"]
     before = files(store)
-    transfer.load(store, data)                  # 바뀐 번호를 기억해 두 벌이 되지 않는다
+    transfer.load(store, data)                  # the new ID is remembered, so there is no copy
     assert files(store) == before
 
 
@@ -91,11 +91,11 @@ def test_new_number_does_not_take_a_number_used_in_the_file(store, data):
     assert r.renumbered["TASK-001"] == "TASK-010" and "TASK-002" not in r.renumbered
 
 
-# ---------- 예전 형식 ----------
+# ---------- the old format ----------
 def test_old_file_becomes_decisions_and_keeps_everything(store):
     transfer.load(store, copy.deepcopy(OLD))
     out, old = by_id(transfer.dump(store)), by_id(OLD)
-    assert set(out) == set(old)                                               # 번호가 그대로라 연결도 그대로다
+    assert set(out) == set(old)                                               # IDs stay, so links stay
     assert out["REQ-003"]["type"] == out["GOAL-001"]["type"] == "decision" and out["TASK-002"]["type"] == "task"
     req = out["REQ-003"]
     assert req["quote"] == old["REQ-003"]["quote"] and req["rels"] == {"GOAL-001": "reason"}
@@ -104,7 +104,7 @@ def test_old_file_becomes_decisions_and_keeps_everything(store):
     assert f"확인한 것: {done['evidence']}" in out[done["id"]]["body"] and "예전 상태: 완료" in out[done["id"]]["body"]
     assert out["DEC-001"] == {**{k: old["DEC-001"][k] for k in out["DEC-001"] if k in old["DEC-001"]}, "type": "decision", "area": "", "rels": {}}
     before = files(store)
-    r = transfer.load(store, copy.deepcopy(OLD))                             # 예전 파일을 또 가져와도 그대로다
+    r = transfer.load(store, copy.deepcopy(OLD))                             # importing the old file again changes nothing
     assert files(store) == before and len(r.same) == 21
 
 
@@ -117,7 +117,7 @@ def test_unapproved_requirement_is_not_a_decision(store):
     assert out["REQ-001"]["type"] == out["CHG-001"]["type"] == "idea" and "예전 상태: 초안" in out["REQ-001"]["body"]
 
 
-# ---------- 담당과 관계 ----------
+# ---------- areas and relations ----------
 def test_same_area_made_on_both_sides_becomes_one(store, data):
     mine = store.save("task", "PC 일", "요약", "본문", "통합 기록 저장소", area="화면")
     store.save("task", "다른 일", "요약", "본문", "다른 앱", area="서버")
@@ -127,7 +127,7 @@ def test_same_area_made_on_both_sides_becomes_one(store, data):
     transfer.load(store, data)
     assert [(t, n) for _, t, n in store.areas("통합 기록 저장소")] == [("화면", 2), ("서버", 1)]
     assert store.area_of("HOW-001") == store.area_of(mine) == "화면"
-    assert [(t, n) for _, t, n in store.areas("다른 앱")] == [("서버", 1)]        # 다른 프로젝트의 같은 이름은 다른 담당이다
+    assert [(t, n) for _, t, n in store.areas("다른 앱")] == [("서버", 1)]        # the same name in another project is another area
     before = files(store)
     transfer.load(store, data)
     assert files(store) == before
@@ -140,7 +140,7 @@ def test_relations_follow_new_numbers(store, data):
     out = by_id(transfer.dump(store))
     assert out["HOW-001"]["links"] == ["IDEA-001", "DEC-002"] and out["HOW-001"]["rels"] == {"DEC-002": "reason"}
     r = transfer.load(store, change(data, "HOW-001", rels={"DEC-001": "replaces"}))
-    assert r.updated == ["HOW-001"] and store.newest("DEC-002") == "HOW-001"      # 관계만 바뀌어도 바뀐 것이다
+    assert r.updated == ["HOW-001"] and store.newest("DEC-002") == "HOW-001"      # a changed relation alone counts as a change
 
 
 def test_order_of_links_does_not_matter(store, data):
@@ -181,7 +181,7 @@ def test_change_on_both_sides_is_only_listed(store, data):
     assert [c.id for c in r.conflicts] == ["IDEA-001"] and files(store) == before
     transfer.load(store, data, prefer="vault")
     assert store._row("IDEA-001")["summary"] == "PC 요약"
-    assert not transfer.load(store, data).conflicts       # 이미 고른 것은 다시 묻지 않는다
+    assert not transfer.load(store, data).conflicts       # a choice already made is not asked again
 
 
 def test_prefer_file(store, data):
@@ -214,7 +214,7 @@ def test_same_time_but_different_content_is_listed(store, data):
 
 
 def test_two_vaults_keep_exchanging(tmp_path, data):
-    """번호가 서로 다른 두 저장소가 번갈아 주고받아도 늘지 않고, 한쪽 수정은 충돌 없이 넘어간다."""
+    """Two stores with different IDs can exchange notes back and forth without copies, and an edit on one side passes without a conflict."""
     a, b = Store(tmp_path / "a"), Store(tmp_path / "b")
     transfer.load(a, data)
     b.save("idea", "b의 생각", "b 요약", "b 본문")
@@ -314,7 +314,7 @@ def test_command_line(tmp_path, capsys, data):
     Store(tmp_path / "vault").update("IDEA-001", "PC 요약", "PC")
     src.write_text(json.dumps(change(data, "IDEA-001", LATEST, summary="폰 요약"), ensure_ascii=False), encoding="utf-8")
     capsys.readouterr()
-    assert transfer.main(["import", str(src), *vault]) == 1       # 고를 것이 남았다
+    assert transfer.main(["import", str(src), *vault]) == 1       # something is left to choose
     out = capsys.readouterr().out
     assert "IDEA-001" in out and "폰 요약" in out and "PC 요약" in out and "--prefer" in out
     src.write_text("{", encoding="utf-8")
@@ -337,7 +337,7 @@ def test_requests_travel_but_old_files_never_had_them(tmp_path):
 
 
 def korean(data):
-    """같은 노트를 한국어 이름으로 적은 파일."""
+    """A file with the same notes under Korean names."""
     from store import KOREAN
     back = {en: ko for ko, en in KOREAN.items()}
     for n in data["notes"]:

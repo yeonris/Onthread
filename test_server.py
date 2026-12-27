@@ -1,4 +1,4 @@
-"""MCP 도구와 훅. 진짜 서버를 띄워 본다. 모두 임시 폴더에서 돈다."""
+"""MCP tools and hooks, with a real server running. Everything stays in temp folders."""
 import asyncio
 import datetime
 import json
@@ -27,14 +27,14 @@ def test_setup_connects_once_and_keeps_other_settings(env):
     repo, vault = env
     (repo / ".claude").mkdir()
     settings = repo / ".claude" / "settings.local.json"
-    old = {"type": "command", "command": "python", "args": [str(HERE / "hook.py"), "--repo", "x"]}      # 예전 버전이 건 훅
+    old = {"type": "command", "command": "python", "args": [str(HERE / "hook.py"), "--repo", "x"]}      # a hook added by an earlier version
     settings.write_text(json.dumps({"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}, {"hooks": [old]}],
                                                             "UserPromptSubmit": [{"hooks": [old]}]}}))
     for _ in range(2):
         setup(repo, vault)
     saved = json.loads(settings.read_text(encoding="utf-8"))
-    assert saved["model"] == "x" and len(saved["hooks"]["Stop"]) == 2           # 사용자의 훅은 남는다
-    assert set(saved["hooks"]) == {"SessionStart", "SubagentStart", "PreToolUse", "PostToolUse", "Stop"}   # 메시지에는 걸지 않는다
+    assert saved["model"] == "x" and len(saved["hooks"]["Stop"]) == 2           # the user's own hook stays
+    assert set(saved["hooks"]) == {"SessionStart", "SubagentStart", "PreToolUse", "PostToolUse", "Stop"}   # no hook on messages
     start, = saved["hooks"]["SessionStart"]
     assert start["matcher"] == "startup|clear|compact"
     seen, = saved["hooks"]["PostToolUse"]
@@ -61,7 +61,7 @@ def talk(env):
 
 
 def test_messages_are_in_english():
-    """AI와 터미널에 보이는 문장에 한국어가 없다. 예전 이름을 읽는 표와 예전 노트의 본문에 적는 이름만 남는다."""
+    """No Korean in text shown to the AI or the terminal. Only the tables of old names and the labels written into old notes remain."""
     import ast
     import re
 
@@ -71,7 +71,7 @@ def test_messages_are_in_english():
            *transfer.OLD_PARENT.values(), "완료 기준", "확인한 것", "예전 상태", "가", "힣", "[a-z0-9_]+|[가-힣]+"}
     for name in ("server", "brief", "hook", "setup_project", "store", "transfer", "bench/search_eval"):
         tree, notes = ast.parse((HERE / f"{name}.py").read_text(encoding="utf-8")), set()
-        for n in ast.walk(tree):                                               # 코드를 읽는 사람에게 적은 설명은 보이지 않는다
+        for n in ast.walk(tree):                                               # docstrings for people reading the code are never shown
             if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef)) and ast.get_docstring(n) and "mcp.tool" not in map(ast.unparse, (getattr(d, "func", d) for d in getattr(n, "decorator_list", []))):
                 notes.add(id(n.body[0].value))
         seen = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in notes]
@@ -98,7 +98,7 @@ def test_topics_are_asked_for_and_limited(talk):
                    note("topic", "x"), note("area", "x"), note("record", "병원"),
                    note("record", "산책", topics=["건강", "운동", "생산성"]),
                    ("update_note", dict(id="NOTE-001", summary="b", body="c", topics=["건강", "운동", "생산성"])))
-    assert "No topic" in out[0] and "게임" in out[1]                    # 빠뜨리면 AI에게 바로 알린다
+    assert "No topic" in out[0] and "게임" in out[1]                    # a missing topic is pointed out right away
     assert "게임, LLM" in out[2] and "NOTE-001" in out[5]
     assert all(o.startswith("Refused: ") for o in (out[3], out[4], out[6], out[7])) and "one topic" in out[6]
 
@@ -110,14 +110,14 @@ def test_new_area_names_are_shown_next_to_the_known_ones(talk):
     assert "New area: UI" in out[2] and "Existing areas: 화면" in out[2]
     assert "No area" in out[3] and "화면" in out[3]
     assert "Area: 화면" in out[4]
-    assert "No topic" not in "".join(out)                              # 담당이 있으면 주제를 재촉하지 않는다
+    assert "No topic" not in "".join(out)                              # with an area, no topic is asked for
 
 
 def test_requests_keep_my_words(talk):
     told, _, out = talk(note("request", "지도 크게"), note("request", "지도 크게", quote="지도좀 크게해줘 답답해"),
                         note("decision", "지도 두 배", links=["reason:ASK-001"]), ("open_note", dict(id="ASK-001")), find("답답해"))
     assert out[0].startswith("Refused: ") and "quote" in out[0]
-    assert "ASK-001" in out[1] and "shared" in out[1]                            # 담당이 없으면 공통이라고 알린다
+    assert "ASK-001" in out[1] and "shared" in out[1]                            # without an area, it says the note is shared
     assert "지도좀 크게해줘 답답해" in out[3] and "result: DEC-001 지도 두 배" in out[3] and "ASK-001" in out[4]
     assert "request" in told and "password" in told and "shared" in told
 
@@ -163,11 +163,11 @@ def test_hook_guards_and_never_keeps_my_words(env):
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
     for event in ("SessionStart", "SubagentStart", "UserPromptSubmit", "Stop"):
         assert hook(env, event, prompt="비밀 이야기", agent_type="화면", cwd=str(repo)) == {}
-    assert not vault.exists()                                                 # 기록이 없으면 아무것도 만들지 않는다
+    assert not vault.exists()                                                 # with no notes, nothing is created
     assert not any("비밀" in p.read_text(encoding="utf-8") for p in (env[0].parent / "tmp").rglob("*") if p.is_file())
 
 
-# ---------- 전체 틀과 담당별 기억 ----------
+# ---------- the outline and the memory of an area ----------
 def told(out, event):
     assert out["hookSpecificOutput"]["hookEventName"] == event
     return out["hookSpecificOutput"]["additionalContext"]
@@ -193,10 +193,10 @@ def test_new_session_gets_the_whole_picture(env, filled):
         text = told(hook(env, "SessionStart", source=source), "SessionStart")
         assert "버스 게임: 정류장을 잇는 게임" in text and "화면 4, 서버 2" in text
         assert "정류장 표시" in text and "묶어서 저장" in text and "DEC-002" in text
-        assert "직접 그리기" not in text and "느린 저장" not in text              # 바뀐 결정과 풀린 문제는 넣지 않는다
+        assert "직접 그리기" not in text and "느린 저장" not in text              # replaced decisions and solved issues are left out
         assert "깨진 글씨" in text and "남의 일" not in text and "search_notes" in text
         made = datetime.datetime.fromisoformat(filled.meta("TASK-002")["created"]).astimezone()
-        assert f"({made.date()})" in text                                         # 언제 이야기인지 이 컴퓨터의 날짜로 알 수 있다
+        assert f"({made.date()})" in text                                         # dated in this computer's time zone
 
 
 def test_my_latest_requests_are_told_in_my_words(env, filled):
@@ -206,7 +206,7 @@ def test_my_latest_requests_are_told_in_my_words(env, filled):
     filled.save("request", "바꾼 말", "뜻", "", p, quote="아니 그거 말고", rels={"ASK-004": "replaces"})
     text = told(hook(env, "SessionStart", source="startup"), "SessionStart")
     assert "아니 그거 말고" in text and "이거 2번 고쳐줘잉" in text and "이거 1번 고쳐줘잉" in text
-    assert "이거 3번" not in text and "이거 0번" not in text                     # 바뀐 말과 오래된 말은 넣지 않는다
+    assert "이거 3번" not in text and "이거 0번" not in text                     # replaced and older requests are left out
 
 
 def test_agent_also_gets_what_the_whole_project_shares(env, filled):
@@ -240,7 +240,7 @@ def test_whole_picture_stays_short(env, filled):
     for i in range(40):
         filled.save("decision", f"아주 긴 결정의 제목이 여기에 있다 {i}", "가" * 120, "본문", "버스 게임", area=f"담당 이름 {i}")
     text = told(hook(env, "SessionStart", source="startup"), "SessionStart")
-    assert len(text) <= 900 and "search_notes" in text and " more" in text          # 줄인 것은 몇 개인지 알린다
+    assert len(text) <= 900 and "search_notes" in text and " more" in text          # says how many were cut
 
 
 def test_agent_gets_only_its_own_area(env, filled):
@@ -251,7 +251,7 @@ def test_agent_gets_only_its_own_area(env, filled):
     assert "화면 4, 서버 2" in text and len(text) <= 500
 
 
-# ---------- 저장을 빠뜨렸을 때 ----------
+# ---------- when nothing was saved ----------
 def edited(env, **more):
     return hook(env, "PostToolUse", tool_name="Edit", tool_input={"file_path": "a.py"}, **more)
 
@@ -262,12 +262,12 @@ def saved_note(env, answer="Saved: TASK-009", **more):
 
 def test_missing_note_is_told_once(env, filled):
     at = dict(cwd=str(env[0]))
-    assert hook(env, "Stop", **at) == {}                                      # 바뀐 파일이 없다
+    assert hook(env, "Stop", **at) == {}                                      # no file changed
     edited(env, **at)
     assert "save_note" in told(hook(env, "Stop", **at), "Stop")
     assert hook(env, "Stop", stop_hook_active=True, **at) == {} and hook(env, "Stop", **at) == {}
     edited(env, **at)
-    assert hook(env, "Stop", **at) == {}                                      # 알린 뒤에는 저장할 때까지 다시 묻지 않는다
+    assert hook(env, "Stop", **at) == {}                                      # after a reminder, no more until something is saved
     saved_note(env, **at)
     assert hook(env, "Stop", **at) == {}
     edited(env, **at)
@@ -277,7 +277,7 @@ def test_missing_note_is_told_once(env, filled):
 
 
 def test_agents_are_never_held_at_the_end(env, filled):
-    """끝난 에이전트를 붙잡으면 마지막 말이 바뀌어 원래 보고가 사라진다. 시작할 때 알리고, 빠뜨린 것은 본 세션에 묻는다."""
+    """Holding a finished agent changes its last message and loses the real report. It is told at the start, and the main session is asked about what was missed."""
     a = dict(agent_id="a1", agent_type="서버", cwd=str(env[0]))
     assert "Before you finish" in told(hook(env, "SubagentStart", **a), "SubagentStart")
     edited(env, **a)
@@ -289,7 +289,7 @@ def test_agents_are_never_held_at_the_end(env, filled):
 
 
 def test_changes_made_by_commands_are_seen(env, filled):
-    """AI는 파일을 명령으로도 고친다. 저장소의 상태가 시작할 때와 다르면 바뀐 것이다."""
+    """An AI also edits files with commands. If the repository differs from the start, something changed."""
     repo = env[0]
     git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
     git("init")
@@ -301,7 +301,7 @@ def test_changes_made_by_commands_are_seen(env, filled):
     hook(env, "SessionStart", source="startup", **at)
     assert hook(env, "Stop", **at) == {}
     (repo / "a.py").write_text("22")
-    hook(env, "SessionStart", source="compact", **at)                         # 압축은 새 시작이 아니다
+    hook(env, "SessionStart", source="compact", **at)                         # compaction is not a new start
     assert told(hook(env, "Stop", **at), "Stop")
     saved_note(env, **at)
     assert hook(env, "Stop", **at) == {}
@@ -322,7 +322,7 @@ def test_vault_is_closed_however_the_path_is_written(env, denied):
     slash = vault.resolve().as_posix()
     paths = [slash, slash.replace("/", "\\"), slash.replace("/", "\\\\"), slash + "/앱/a.md"]
     if sys.platform == "win32":
-        paths += [slash.upper(), "/" + slash[0].lower() + slash[2:]]           # Git Bash의 /c/...
+        paths += [slash.upper(), "/" + slash[0].lower() + slash[2:]]           # /c/... in Git Bash
     for path in paths:
         assert denied(command=f'cat "{path}"'), path
     assert denied(file_path=str(vault / "앱" / "a.md")) and denied(file_path=slash + "/앱/a.md")

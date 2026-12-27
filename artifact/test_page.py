@@ -1,5 +1,5 @@
-"""아티팩트 화면을 가짜 저장소로 돌려 보는 테스트. playwright와 크롬이 없으면 건너뛴다.
-실행: python -m pytest -q artifact   (CHROME=/크롬/경로 로 브라우저 지정 가능)"""
+"""Tests that run the page against a fake store. Skipped without playwright and Chrome.
+Run: python -m pytest -q artifact   (set the browser with CHROME=/path/to/chrome)"""
 import json
 import os
 import shutil
@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import transfer  # noqa: E402
 from store import KOREAN, Store  # noqa: E402
-OLD = json.loads((HERE.parent / "docs/data/notes.json").read_text(encoding="utf-8"))       # 개발 추적이 있던 때의 형식
+OLD = json.loads((HERE.parent / "docs/data/notes.json").read_text(encoding="utf-8"))       # the format from the time of development tracking
 NOTES = list(transfer.check(OLD)[0].values())
 MOCK = """(()=>{const S=%s,cbs=[];window.S=S;const snap=()=>({metadata:{fromCache:false},docs:Object.entries(S).map(([id,d])=>({id,data:()=>Object.freeze({...d})}))}),fire=()=>cbs.forEach(f=>setTimeout(()=>f(snap()),0));
 const db={collection:()=>({get:async()=>snap(),onSnapshot:f=>{cbs.push(f);fire()}}),doc:p=>{const i=p.split('/')[1];return{set:async d=>{S[i]=d;fire()},update:async d=>{if(!S[i])throw{code:'x'};S[i]={...S[i],...d};fire()},delete:async()=>{delete S[i];fire()}}}};
@@ -115,7 +115,7 @@ def test_export_has_the_agreed_format(page):
 
 
 def test_notes_saved_by_the_old_page_are_read_in_the_new_shape(page):
-    """지금 쓰는 아티팩트에는 예전 모양의 노트가 있다. 고칠 때 그 노트만 새 모양으로 저장된다."""
+    """An artifact in use can hold notes in the old shape. Only an edited note is saved in the new shape."""
     page.evaluate("l => claude.use('db').then(async db => { for (const { id, ...d } of l) await db.doc('notes/' + id).set(d) })", OLD["notes"])
     assert shown(export(page)) == {n["id"]: n for n in NOTES}
     page.locator('#list [data-id="REQ-002"]').click()
@@ -125,7 +125,7 @@ def test_notes_saved_by_the_old_page_are_read_in_the_new_shape(page):
     page.wait_for_function("document.getElementById('msg').textContent === 'Saved'")
     s = page.evaluate("S")
     assert set(s["REQ-002"]) == transfer.FIELDS - {"id"} and s["REQ-002"]["type"] == "decision" and "완료 기준: " in s["REQ-002"]["body"]
-    assert s["REQ-003"]["type"] == "요구사항"                                # 손대지 않은 노트는 그대로 둔다
+    assert s["REQ-003"]["type"] == "요구사항"                                # untouched notes stay as they are
     page.click('#note [data-a="close"]')
     preview(page, OLD)
     page.wait_for_selector('[data-a="bring"]')
@@ -139,7 +139,7 @@ def test_old_file_is_read(page):
 
 
 def test_phone_and_pc_exchange_notes(page, tmp_path):
-    """폰에서 적은 노트가 PC에, PC에서 고친 것이 폰에 나타나고 어느 쪽도 사라지지 않는다."""
+    """A note from the phone appears on the PC, an edit on the PC appears on the phone, and neither side loses anything."""
     pc = Store(tmp_path / "vault")
     pc.save("idea", "PC에서 먼저 적은 것", "PC 요약", "PC 본문")
     r = transfer.load(pc, export(page))
@@ -193,7 +193,7 @@ def test_bad_import_changes_nothing(page, change):
 
 
 def test_same_rules_as_the_pc(page, tmp_path):
-    """같은 두 묶음을 화면과 PC에서 각각 합치면 판정이 같다."""
+    """Merging the same two sets on the page and on the PC gives the same result."""
     here = export(page)
     data = json.loads(json.dumps(here))
     n = shown(data)
@@ -205,7 +205,7 @@ def test_same_rules_as_the_pc(page, tmp_path):
     n["DEC-001"].update(body="양쪽이 다름")
     pc = Store(tmp_path / "vault")
     transfer.load(pc, here)
-    for p in pc.root.rglob("*.md"):         # 화면처럼 맞춘 기록이 없는 상태로 만든다
+    for p in pc.root.rglob("*.md"):         # no record of an earlier match, like the page
         p.write_text("".join(l for l in p.read_text(encoding="utf-8").splitlines(True) if not l.startswith("synced:")), encoding="utf-8")
     r = transfer.load(pc, data)
     preview(page, data)
@@ -219,7 +219,7 @@ def test_same_rules_as_the_pc(page, tmp_path):
 
 
 def put(pg, nid, **fields):
-    """다른 기기에서 저장한 것처럼 노트를 넣는다."""
+    """Put a note in as if another device had saved it."""
     pg.evaluate("([i, d]) => claude.use('db').then(db => db.doc('notes/' + i).set({...S[i], ...d}))", [nid, fields])
 
 
@@ -245,7 +245,7 @@ def idea(pg, nid, title, *links, kind="idea", at="01", project=""):
 
 @pytest.fixture
 def topics(page):
-    """대화 칸. 게임: 상인(결정, 진행), 전투. LLM: 상인. 나머지 21개는 프로젝트도 주제도 없다."""
+    """The talk pane. 게임 (games): 상인 (merchant, with a decision and a log) and 전투 (combat). LLM: 상인. The other 21 notes have no project and no topic."""
     page.evaluate("l => claude.use('db').then(async db => { for (const i of l) await db.doc('notes/' + i).update({project: ''}) })", [n["id"] for n in NOTES])
     pane(page, "talk")
     topic(page, "TOPIC-001", "게임")
@@ -271,7 +271,7 @@ def test_lines_are_real_links_not_a_fixed_order(topics):
     topics.wait_for_selector('#flow [data-id="LOG-012"]')
     e = edges(topics)
     assert {("TOPIC-001", "IDEA-012"), ("TOPIC-001", "IDEA-011"), ("IDEA-012", "DEC-011"), ("IDEA-012", "LOG-011"), ("DEC-011", "LOG-012")} <= e
-    assert ("DEC-011", "LOG-011") not in e                                   # 시간이 이어질 뿐 연결은 아니다
+    assert ("DEC-011", "LOG-011") not in e                                   # next in time, but not linked
     assert {("none", "IDEA-001"), ("none", "DEC-001"), ("IDEA-001", "GOAL-001"), ("REQ-003", "HOW-001")} <= e
     assert "No topic" in topics.inner_text("#flow")
 
@@ -313,7 +313,7 @@ def test_every_note_is_drawn(topics):
 
 @pytest.fixture
 def story(topics):
-    """예전 결정을 새 결정이 대신하고, 작업이 문제를 해결했다."""
+    """A new decision replaced an earlier one, and a task solved an issue."""
     put(topics, "AREA-001", **blank(type="area", title="서버", summary="서버", project="PRJ-001"))
     put(topics, "ISSUE-001", **blank(type="issue", title="저장이 <b>느림</b>", project="PRJ-001", area="AREA-001"))
     put(topics, "DEC-012", **blank(type="decision", title="큰 모델 사용", project="PRJ-001", area="AREA-001", links=["DEC-011"], rels={"DEC-011": "replaces"}))
@@ -360,7 +360,7 @@ def test_project_branches_into_areas_and_work(story):
         assert ("DEC-012", "TASK-011") in e and words(story).count("solves") == 1 and "reason" in words(story)
     else:
         assert "solves" in block(story, "TASK-011")
-    assert "replaces: 작은 모델 사용" in block(story, "DEC-012")                    # 선을 그을 수 없는 자리의 관계는 글로 적는다
+    assert "replaces: 작은 모델 사용" in block(story, "DEC-012")                    # a relation that cannot be drawn is written as text
     assert "Replaced" not in block(story, "DEC-012")
     pane(story, "talk")
     assert "Replaced" in block(story, "DEC-011") and "Continued in project: 큰 모델 사용" in block(story, "DEC-011")
@@ -382,12 +382,12 @@ def test_project_and_talk_are_apart(story):
     story.click("#v-flow")
     assert not {"PRJ-001", "PRJ-002", "AREA-001", "ISSUE-001", "DEC-013"} & set(flow(story)) and ("none", "IDEA-013") in edges(story)
     assert "1 in projects" in block(story, "TOPIC-002") and not story.locator("#proj").is_visible()
-    story.fill("#q", "말투")                                                 # 찾기는 두 칸을 모두 찾는다
+    story.fill("#q", "말투")                                                 # search covers both panes
     story.click('#list [data-id="DEC-013"]')
     assert story.locator("#p-work").get_attribute("aria-pressed") == "true"
     story.reload(wait_until="domcontentloaded")
     story.wait_for_function("document.getElementById('empty').hidden")
-    assert story.locator("#p-work").get_attribute("aria-pressed") == "true"   # 보던 칸을 기억한다
+    assert story.locator("#p-work").get_attribute("aria-pressed") == "true"   # the last pane is remembered
 
 
 def test_my_words_lead_to_decisions_and_work(story):
@@ -406,7 +406,7 @@ def test_my_words_lead_to_decisions_and_work(story):
     assert keys.index("common/PRJ-001") < keys.index("AREA-001")
     assert "지도좀 <b>크게</b>해줘" in block(story, "ASK-001") and "No linked" not in block(story, "ASK-001")
     assert "No linked work yet" in block(story, "ASK-002") and "No linked work yet" in block(story, "ASK-003")
-    assert "1 linked note" in block(story, "ASK-004")                           # 다른 담당으로 이어졌다
+    assert "1 linked note" in block(story, "ASK-004")                           # linked to another area
     if wide(story):
         assert "Request" in story.inner_text("#key")
     story.click('#flow [data-id="ASK-001"]')
@@ -431,7 +431,7 @@ def test_menu_leaves_room_for_the_map(story):
 
 
 def test_what_i_send_from_talk_stays_in_talk(topics):
-    """AI가 프로젝트 이름과 담당을 적어도 따르지 않는다."""
+    """A project name or area given by the AI is ignored."""
     topics.evaluate("claude.use('sample').then(s => { const j = s.json; s.json = p => { window.ASKED = p; return j(p) } })")
     assert "talk" in topics.get_attribute("#text", "placeholder")
     send(topics, "저장이 느려서 답답했다", {"project": "통합 기록 저장소", "notes": [
@@ -448,7 +448,7 @@ def test_chosen_project_wins_and_only_all_is_guessed(topics):
     pane(topics, "work")
     assert "AI picks" in topics.get_attribute("#text", "placeholder")
     send(topics, "산책했다", {"notes": [{"key": "a", "type": "record", "title": "산책"}]})
-    assert topics.locator("#p-talk").get_attribute("aria-pressed") == "true"                # 어느 프로젝트의 일도 아니면 대화 칸을 보인다
+    assert topics.locator("#p-talk").get_attribute("aria-pressed") == "true"                # if it belongs to no project, the talk pane is shown
     pane(topics, "work")
     topics.select_option("#proj", "PRJ-001")
     assert "통합 기록 저장소" in topics.get_attribute("#text", "placeholder")
@@ -466,7 +466,7 @@ def test_requests_are_kept_only_with_real_words(topics):
     s = topics.evaluate("S")
     assert s["ASK-001"]["quote"] == "지도좀 크게해줘" and "ASK-002" not in s and s["NOTE-001"]["title"] == "소리"
     assert s["DEC-012"]["rels"] == {"ASK-001": "reason"} and "request is" in topics.evaluate("window.ASKED")
-    assert topics.locator("#p-work").get_attribute("aria-pressed") == "true" and "ASK-001" in flow(topics)      # 들어간 칸을 보인다
+    assert topics.locator("#p-work").get_attribute("aria-pressed") == "true" and "ASK-001" in flow(topics)      # shows the pane it went to
     assert "통합 기록 저장소" in topics.inner_text("#msg")
     topics.click("#undo")
     topics.wait_for_function("!S['ASK-001']")
@@ -540,7 +540,7 @@ def test_areas_and_relations_travel_to_the_pc_and_back(story, tmp_path):
     bring(story, transfer.dump(pc))
     assert story.evaluate("S['TASK-011'].rels['DEC-011']") == "follows"
     assert story.evaluate("Object.values(S).filter(n => n.type === 'area').length") == 1
-    assert [c.id for c in transfer.load(pc, export(story)).conflicts] == ["PRJ-001"]      # 양쪽에서 따로 적은 프로젝트 설명
+    assert [c.id for c in transfer.load(pc, export(story)).conflicts] == ["PRJ-001"]      # a project summary written separately on both sides
 
 
 def rects(pg):
@@ -598,7 +598,7 @@ def lines_stay_clear(topics):
 
 
 def side(pg):
-    """왼쪽 메뉴의 나무 목록을 연다. 넓은 화면에서는 늘 열려 있다."""
+    """Open the tree in the left menu. On a wide screen it is always open."""
     if not pg.locator("#tree").is_visible():
         pg.click("#menu")
     return pg.evaluate("[...document.querySelectorAll('#tree [data-topic]')].map(t => [t.dataset.topic, t.querySelector('small').textContent, [...t.nextElementSibling.querySelectorAll('[data-id]')].map(b => b.dataset.id)])")
@@ -643,13 +643,13 @@ def test_side_can_be_narrowed(topics):
     assert topics.locator("#list").is_visible()
     topics.reload(wait_until="domcontentloaded")
     topics.wait_for_function("document.getElementById('empty').textContent !== 'Loading'")
-    assert size()[0] < 80                                                   # 다시 열어도 그대로다
+    assert size()[0] < 80                                                   # still there after reopening
     topics.click("#menu")
     assert size() == before
 
 
 def test_send_button_stays_clear_of_the_app_button(page):
-    """Claude 앱은 화면 오른쪽 아래 구석에 댓글 버튼을 띄운다."""
+    """The Claude app puts a comment button in the bottom right corner."""
     if not wide(page):
         return
     for width in (1024, 1100, 1400):
@@ -677,7 +677,7 @@ def test_note_shows_properties_with_links(topics):
     topics.locator('#flow [data-id="IDEA-012"]').first.click()
     props = topics.inner_text("#note dl")
     assert "Idea" in props and "게임" in props and "LLM" in props and "2026" in props
-    assert topics.locator('#note [data-id="TOPIC-001"]').count() == 1       # 표에 있으면 연결에서 되풀이하지 않는다
+    assert topics.locator('#note [data-id="TOPIC-001"]').count() == 1       # shown in the table, so not repeated under links
     topics.click('#note dl [data-id="TOPIC-002"]')
     assert topics.inner_text("#note h2") == "LLM"
     topics.click('#note [data-id="IDEA-012"]')
@@ -709,7 +709,7 @@ def test_map_can_be_moved_and_zoomed(topics):
     topics.mouse.up()
     after = rects(topics)[0]
     assert round(after[0] - before[0]) == 90 and round(after[1] - before[1]) == 60
-    assert topics.locator("#note").is_hidden()                              # 끌었을 때는 열지 않는다
+    assert topics.locator("#note").is_hidden()                              # a drag does not open a note
     topics.click('[data-z="1"]')
     assert rects(topics)[0][2] - rects(topics)[0][0] > after[2] - after[0]
     put(topics, "IDEA-011", title="다른 기기에서 고침")
@@ -760,7 +760,7 @@ def test_project_filter(topics):
     put(topics, "IDEA-013", links=["IDEA-012"])
     topics.click('#flow [data-id="IDEA-013"]')
     topics.click('#note .near[data-id="IDEA-012"]')
-    assert topics.inner_text("#note h2") == "말하는 상인" and "IDEA-012" in flow(topics)       # 다른 칸의 노트를 누르면 그 칸으로 간다
+    assert topics.inner_text("#note h2") == "말하는 상인" and "IDEA-012" in flow(topics)       # selecting a note in the other pane goes there
 
 
 def test_saving_puts_topics_on_notes(topics):
@@ -769,7 +769,7 @@ def test_saving_puts_topics_on_notes(topics):
         {"key": "b", "type": "decision", "title": "손님별로 저장", "links": ["a"], "topics": "문자열"},
         {"key": "c", "type": "topic", "title": "몰래 만든 주제"}]})
     links = topics.evaluate("S['IDEA-013'].links")
-    assert links == ["TOPIC-002", "TOPIC-003"]                              # AI가 붙이는 주제는 둘까지만 받는다
+    assert links == ["TOPIC-002", "TOPIC-003"]                              # at most two topics are accepted from the AI
     assert topics.evaluate("Object.values(S).filter(n => n.type === 'topic').map(n => n.title)") == ["게임", "LLM", "대화 기억"]
     assert "3 notes saved" in topics.inner_text("#msg")
     topics.click("#undo")
@@ -852,7 +852,7 @@ def test_leaving_the_graph_draws_nothing_that_is_gone(page):
     page.click("#v-graph")
     page.wait_for_timeout(200)
     page.click("#v-flow")
-    page.click("#p-talk")                                      # 점이 사라진 뒤에 남은 선을 그리면 오류가 난다
+    page.click("#p-talk")                                      # drawing a line left over from a removed point would fail
     page.evaluate("new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)))")
     assert page.locator("#p-talk").get_attribute("aria-pressed") == "true"
 
@@ -865,7 +865,7 @@ def in_korean(n):
 
 
 def test_notes_with_korean_names_are_read_and_rewritten_only_when_changed(story):
-    """영어로 바꾸기 전에 저장한 노트. 보이는 것은 같고, 고친 노트만 영어로 저장된다."""
+    """Notes saved before the switch to English. They look the same, and only an edited note is saved in English."""
     before, seen = shown(export(story)), None
     story.click("#v-flow")
     seen = story.inner_text("#flow")
@@ -882,7 +882,7 @@ def test_notes_with_korean_names_are_read_and_rewritten_only_when_changed(story)
     assert s["TASK-011"]["type"] == "task" and s["TASK-011"]["rels"] == before["TASK-011"]["rels"] and s["TASK-011"]["summary"] == "새 요약"
     assert s["DEC-012"]["type"] == "결정" and s["DEC-012"]["rels"] == {"DEC-011": "대체"}
     send(story, "빨라졌다", {"project": "통합 기록 저장소", "notes": [{"key": "a", "type": "task", "title": "빨라짐", "area": "서버", "links": ["follows:TASK-011"]}]})
-    assert [i for i in story.evaluate("Object.keys(S)") if i.startswith("AREA")] == ["AREA-001"]             # 한국어로 저장된 담당에 붙는다
+    assert [i for i in story.evaluate("Object.keys(S)") if i.startswith("AREA")] == ["AREA-001"]             # joins the area stored under a Korean name
 
 
 def test_file_with_korean_names_is_the_same_notes(story, tmp_path):
@@ -892,7 +892,7 @@ def test_file_with_korean_names_is_the_same_notes(story, tmp_path):
     assert f"New 0, changed 0, same {len(data['notes'])}, kept here 0, to choose 0" in story.inner_text("#note")
     pc = Store(tmp_path / "vault")
     transfer.load(pc, {**data, "notes": [in_korean(n) for n in data["notes"]]})
-    same = lambda d: {i: transfer.digest(n) for i, n in shown(d).items()}                                 # 연결을 적은 순서는 상관없다
+    same = lambda d: {i: transfer.digest(n) for i, n in shown(d).items()}                                 # the order of links does not matter
     assert same(transfer.dump(pc)) == same(data)
 
 
@@ -907,7 +907,7 @@ def test_unsorted_talk_stays_in_talk_in_both_languages(topics):
 
 
 def test_screen_is_in_english(page):
-    """노트가 모두 영어면 화면 어디에도 한글이 없다."""
+    """When all notes are in English, no Korean appears anywhere on the page."""
     page.evaluate("Object.keys(S).forEach(i => delete S[i])")
     for i, n in (("PRJ-001", dict(type="project", title="Reading log", project="")), ("AREA-001", dict(type="area", title="Server")),
                  ("ASK-001", dict(type="request", title="Offline", quote="Let me write offline")), ("ISSUE-001", dict(type="issue", title="Slow", area="AREA-001")),

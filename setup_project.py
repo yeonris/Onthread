@@ -1,4 +1,4 @@
-"""개발할 저장소에 MCP 서버와 훅을 연결한다. 다시 실행해도 중복되지 않는다."""
+"""Connect the MCP server and hooks to a project. Running it again does not duplicate anything."""
 import argparse
 import json
 import sys
@@ -34,7 +34,7 @@ def main():
     handler = {"type": "command", "command": sys.executable, "timeout": 30,
                "args": [script, "--vault", str(vault), "--project", a.project]}
     hooks = settings.setdefault("hooks", {})
-    for event, groups in list(hooks.items()):        # 예전에 건 훅을 걷어낸다
+    for event, groups in list(hooks.items()):        # remove hooks added earlier
         hooks[event] = [g for g in groups if not any(script in h.get("args", []) for h in g.get("hooks", []))]
         if not hooks[event]:
             del hooks[event]

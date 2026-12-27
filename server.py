@@ -1,4 +1,4 @@
-"""Claude 등 MCP 클라이언트에 연결하는 서버. 실행: python server.py"""
+"""The server for MCP clients such as Claude. Run: python server.py"""
 import os
 
 from mcp.server.mcpserver import MCPServer
@@ -32,28 +32,28 @@ def guard(fn):
 
 
 def few(topics):
-    """AI가 주제를 잘게 나누면 지도가 복잡해진다. 사람이 파일이나 화면에서 적는 것은 막지 않는다."""
+    """Many small topics from an AI clutter the map. What people write in files or on the page is not limited here."""
     if len(topics or []) > 2:
         raise StoreError("give only one topic. Two are allowed only when the note truly belongs to two fields.")
     return topics
 
 
 def split(links):
-    """'solves:ISSUE-001'과 'DEC-002'를 (뜻 없는 연결, {ID: 관계})로 나눈다."""
+    """Split 'solves:ISSUE-001' and 'DEC-002' into (links without a meaning, {ID: relation})."""
     pairs = [[x.strip() for x in str(i).replace("：", ":").rpartition(":")[::2]] for i in links or []]
     return [i for kind, i in pairs if not kind], {i: kind for kind, i in pairs if kind}
 
 
 def areas(project):
-    """쓰이고 있는 담당 이름."""
+    """Area names in use."""
     try:
         return [t for _, t, n in store.areas(project) if n] if project else []
-    except StoreError:                          # 아직 없는 프로젝트
+    except StoreError:                          # the project does not exist yet
         return []
 
 
 def told(what, mine, before):
-    """빠뜨린 이름이나 비슷한 이름이 늘어나는 것을 AI가 바로 고칠 수 있게 알린다."""
+    """Tell the AI about a missing name or a likely duplicate, so it can fix it right away."""
     known = f" Existing {what}s: {', '.join(before[:50])}" if before else ""
     if not mine and what == "area":
         return ("\nNo area (shared by the whole project). Leave it if it applies to the whole project. "

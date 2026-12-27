@@ -1,8 +1,8 @@
-"""아티팩트와 PC 사이에서 노트를 JSON 파일로 옮긴다. 사람이 터미널에서 실행한다.
+"""Move notes between the artifact and the PC as a JSON file. Run by a person in a terminal.
 
-같은 노트인지는 '번호@생성 시각'으로 안다. 번호를 바꿔 들인 노트는 원래 이름을 aka에 적어 두고,
-마지막으로 양쪽이 같았던 내용의 지문을 synced에 적어 한쪽만 바뀐 것과 양쪽이 바뀐 것을 구분한다.
-artifact/index.html에도 같은 규칙이 있다. 한쪽을 고치면 다른 쪽도 고친다.
+A note is recognised by 'ID@creation time'. A note that got a new ID keeps its original name in aka.
+synced holds a digest of the content when both sides last matched, to tell a change on one side from a change on both.
+artifact/index.html has the same rules. Change both together.
 """
 import argparse
 import datetime
@@ -22,7 +22,7 @@ REFS = ("project", "area")
 NAMES = {"title": "Title", "summary": "Summary", "body": "Content", "quote": "What I said", "type": "Type", "project": "Project",
          "area": "Area", "links": "Links", "rels": "Relations"}
 FIELDS = {"id", *REFS, "links", "rels", "createdAt", "updatedAt", *TEXTS}
-# 형식 1: 개발 추적이 있던 때의 파일. 읽을 때 지금 모양으로 바꾼다.
+# Format 1: files from the time of development tracking. Converted to the current shape when read.
 OLD_FIELDS = {"id", "project", "parent", "links", "createdAt", "updatedAt", "doneWhen", "evidence", "status", *TEXTS}
 OLD_PREFIX = {"목표": "GOAL", "요구사항": "REQ", "변경제안": "CHG"}
 OLD_STATUS = {"목표": ("초안", "진행중", "완료"), "요구사항": ("초안", "진행중", "완료"), "task": ("대기", "진행중", "확인대기", "완료")}
@@ -46,22 +46,22 @@ class Result:
     new: list = field(default_factory=list)
     updated: list = field(default_factory=list)
     same: list = field(default_factory=list)
-    kept: list = field(default_factory=list)             # PC에서만 바뀌어 그대로 둔 노트
+    kept: list = field(default_factory=list)             # notes changed only on the PC and left as they are
     conflicts: list = field(default_factory=list)
-    renumbered: dict = field(default_factory=dict)       # 파일의 번호 -> PC의 번호
-    dropped: list = field(default_factory=list)          # 없는 노트를 가리켜 뺀 연결
+    renumbered: dict = field(default_factory=dict)       # ID in the file -> ID on the PC
+    dropped: list = field(default_factory=list)          # links dropped because the note does not exist
 
 
-# ---------- 노트 항목 <-> 마크다운 ----------
+# ---------- note fields <-> markdown ----------
 def show(value):
-    """목록이나 관계를 사람이 읽을 한 줄로."""
+    """A list or relations as one readable line."""
     if isinstance(value, dict):
         value = [f"{kind} {i}" for i, kind in value.items()]
     return one_line(value if isinstance(value, str) else ", ".join(sorted(value)))[:200]
 
 
 def render(meta, n, link):
-    """노트 항목을 frontmatter와 본문으로. 이 도구가 모르는 frontmatter 항목은 남긴다."""
+    """Turn note fields into frontmatter and body. Frontmatter fields this tool does not know are kept."""
     meta = {k: v for k, v in meta.items() if k not in (*REFS, "related", "quote", *RELS)}
     meta.update({"id": n["id"], **{k: n[k] for k in ("type", "title", "summary")},
                  "created": meta.get("created") or n["createdAt"], "updated": n["updatedAt"]})
@@ -77,7 +77,7 @@ def render(meta, n, link):
     return meta, n["body"]
 
 
-# ---------- PC 노트 읽기 ----------
+# ---------- reading PC notes ----------
 def _time(value):
     value = str(value or "")
     return value if TIME_RE.fullmatch(value) else (value[:10] or "1970-01-01") + "T00:00:00.000Z"
@@ -99,7 +99,7 @@ def read(store, nid):
 
 
 def digest(n):
-    """양쪽이 같은 값을 내야 하는 내용 지문. 시각과 번호, 연결을 적은 순서는 넣지 않는다."""
+    """A digest of the content that must be equal on both sides. Leaves out times, the ID and the order of links."""
     values = [*(n[k] for k in (*TEXTS, *REFS)), *sorted(f"{i} {n['rels'].get(i, '')}" for i in n["links"])]
     return hashlib.sha256(json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:32]
 
@@ -109,7 +109,7 @@ def key(n):
 
 
 def move(n, ids):
-    """다른 노트를 가리키는 번호를 바꾼다. ids에 없는 번호는 그대로 둔다."""
+    """Change the IDs that point to other notes. IDs missing from ids stay."""
     return {**n, **{k: ids.get(n[k], n[k]) for k in REFS}, "links": [ids.get(i, i) for i in n["links"]],
             "rels": {ids.get(i, i): kind for i, kind in n["rels"].items()}}
 
@@ -124,9 +124,9 @@ def dump(store):
             "synced": {n["id"]: s for n, _, s in rows if s}}
 
 
-# ---------- 파일 확인 ----------
+# ---------- checking a file ----------
 def upgrade(n):
-    """형식 1의 노트를 지금 모양으로. 번호는 그대로 두고, 없어진 항목은 본문 끝에 적는다."""
+    """Turn a format 1 note into the current shape. The ID stays, and removed fields go at the end of the body."""
     kind = n["type"]
     if kind in OLD_PREFIX:
         kind = "idea" if kind == "변경제안" or n["status"] == "초안" else "decision"
@@ -138,7 +138,7 @@ def upgrade(n):
 
 
 def check(data):
-    """형식을 확인하고 정리한 노트를 돌려준다. 하나라도 틀리면 전부 거부한다."""
+    """Check the format and return cleaned notes. One wrong note refuses the whole file."""
     if not isinstance(data, dict) or data.get("format") not in (1, FORMAT) or not isinstance(data.get("notes"), list):
         raise StoreError("this file was not exported from Onthread.")
     old = data["format"] != FORMAT
@@ -190,16 +190,16 @@ def check(data):
     return notes, aka, synced
 
 
-# ---------- 가져오기 ----------
+# ---------- importing ----------
 def match(notes, aka, mine):
-    """파일의 번호 -> PC의 번호. PC에 없는 노트는 빠진다."""
+    """ID in the file -> ID on the PC. Notes missing on the PC are left out."""
     known = {k: i for i, (n, names, _) in mine.items() for k in (key(n), *names)}
     ids = {}
     for i, n in notes.items():
         hit = next((known[k] for k in (key(n), *aka.get(i, [])) if k in known), None)
         if hit and hit not in ids.values():
             ids[i] = hit
-    # 시각이 달라도 이름이 같은 프로젝트와 주제, 같은 프로젝트의 담당은 한 노트로 본다. 담당은 프로젝트를 먼저 맞춘 뒤에 본다.
+    # Projects and topics with the same name, and areas in the same project, are one note even if created at different times. Projects are matched before areas.
     for kind in ("project", "topic", "area"):
         same = lambda n, pid="": (n["title"] if kind == "project" else topic_key(n["title"]), pid if kind == "area" else "")
         free = {same(n, n["project"]): i for i, (n, _, _) in mine.items() if n["type"] == kind and i not in ids.values()}
@@ -211,12 +211,12 @@ def match(notes, aka, mine):
 
 
 def newer(theirs, ours, their_base, our_base, ids):
-    """어느 쪽을 쓸지: file, vault, 또는 둘 다 바뀌어 고를 수 없으면 빈칸."""
+    """Which side to use: file, vault, or empty if both changed and neither can be chosen."""
     back = {v: k for k, v in ids.items()}
     moved, returned = digest(move(theirs, ids)), digest(move(ours, back))
-    if digest(ours) == our_base or returned == their_base:       # PC는 마지막으로 맞춘 뒤 그대로다
+    if digest(ours) == our_base or returned == their_base:       # the PC has not changed since the last match
         return "file" if theirs["updatedAt"] > ours["updatedAt"] else ""
-    if moved == our_base or digest(theirs) == their_base:         # 파일 쪽이 그대로다
+    if moved == our_base or digest(theirs) == their_base:         # the file side has not changed
         return "vault"
     return ""
 
@@ -258,7 +258,7 @@ def plan(store, data, prefer=""):
             if pick == "vault":
                 r.kept.append(nid)
             elif not pick and prefer:
-                pick, base = prefer, digest(moved)       # 고른 뒤에는 같은 파일로 다시 묻지 않는다
+                pick, base = prefer, digest(moved)       # once chosen, the same file does not ask again
                 (r.updated if prefer == "file" else r.kept).append(nid)
             elif not pick:
                 r.conflicts.append(Conflict(nid, ours["title"], moved, ours))
@@ -298,7 +298,7 @@ def load(store, data, prefer="", dry_run=False):
     return r
 
 
-# ---------- 명령 ----------
+# ---------- commands ----------
 def report(r, dry_run):
     print(f"{'Preview. ' if dry_run else ''}New {len(r.new)}, changed {len(r.updated)}, same {len(r.same)}, "
           f"kept on PC {len(r.kept)}, to choose {len(r.conflicts)}")
@@ -332,7 +332,7 @@ def main(argv=None):
             report(r, a.dry_run)
             return 1 if r.conflicts else 0
         if a.file.exists():
-            check(json.loads(a.file.read_text(encoding="utf-8-sig")))       # 다른 파일을 덮어쓰지 않는다
+            check(json.loads(a.file.read_text(encoding="utf-8-sig")))       # never overwrite some other file
         data, tmp = dump(Store(a.vault)), a.file.with_name(a.file.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         os.replace(tmp, a.file)

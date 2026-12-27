@@ -1,10 +1,10 @@
-"""새 세션과 하위 에이전트에게 넣어 줄 짧은 기억. 자세한 것은 search_notes로 찾게 한다."""
+"""The short memory for new sessions and subagents. Details are left to search_notes."""
 import datetime
 
 from store import StoreError, one_line, topic_key
 
-LONG, SHORT = 900, 500             # 전체 틀과 담당별 기억, 역할을 알 수 없는 에이전트에게 줄 글자 수. 900자가 500토큰쯤이다
-LINE, SHORT_LINE = 90, 50          # 노트 한 줄의 길이
+LONG, SHORT = 900, 500             # characters for the outline or an area's memory, and for an agent whose role is unknown
+LINE, SHORT_LINE = 90, 50          # length of one note line
 
 
 def clip(text, size):
@@ -12,7 +12,7 @@ def clip(text, size):
 
 
 def day(created):
-    """노트의 시각을 이 컴퓨터의 날짜로."""
+    """The time of a note as a date on this computer."""
     try:
         return datetime.datetime.fromisoformat(str(created)).astimezone().date().isoformat()
     except ValueError:
@@ -20,13 +20,13 @@ def day(created):
 
 
 def area_for(name, areas):
-    """에이전트 이름에 들어 있는 담당. '서버-개발자'는 서버다. 없으면 빈칸."""
+    """The area contained in an agent's name: 'server-dev' is server. Empty if there is none."""
     fits = [(len(topic_key(t)), i, t) for i, t, _ in areas if len(topic_key(t)) > 1 and topic_key(t) in topic_key(name)]
     return max(fits)[1:] if fits else ("", "")
 
 
 def rows(store, kind, pid, areas=None, gone=""):
-    """유효한 노트. areas는 담당 ID들이고 빈칸은 공통, None이면 모두다. gone이 'replaces'면 바뀐 노트를, 'solves'면 풀린 문제를 뺀다. 많이 이어진 것, 새것 순서다."""
+    """Notes that still count. areas holds area IDs, empty means shared, and None means all. gone='replaces' leaves out replaced notes, 'solves' leaves out solved issues. With 'replaces' the most linked come first, then the newest."""
     return store.db.execute(
         "select n.id,n.title,n.summary from notes n where n.type=? and n.project=? "
         + (f"and n.area in ({','.join('?' * len(areas))}) " if areas is not None else "") + "and not exists (select 1 from links l join notes o on o.id=l.src where l.dst=n.id and l.kind=?) "
@@ -39,7 +39,7 @@ def line(i, title, summary, size=LINE):
 
 
 def brief(store, project, agent=""):
-    """전체 틀. agent가 있으면 그 담당의 기억과 프로젝트 공통만. 이 프로젝트의 기록이 없으면 빈칸."""
+    """The outline. With agent, only the memory of its area and what the project shares. Empty if the project has no notes."""
     try:
         pid = store.project_id(project)
     except StoreError:
@@ -76,7 +76,7 @@ def brief(store, project, agent=""):
               (name + (f" (+{total - len(items)})" if total > len(items) else ""), *items)), foot])
         if len(text) <= most:
             return text
-        if shown > 8:                               # 길면 담당 이름, 그다음 많은 목록부터 줄인다. 사용자의 말은 더 오래 남긴다
+        if shown > 8:                               # too long: cut area names, then the longest lists. The user's words stay longer
             shown -= 1
             continue
         longest = max(reversed(parts), key=lambda p: len(p[1]) - (.5 if p is parts[0] else 0))
