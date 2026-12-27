@@ -7,4 +7,3 @@ bench/out.json
 *.png
 !docs/images/*.png
 private/
-goal-memory.zip
