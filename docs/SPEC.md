@@ -125,7 +125,7 @@ The public repository is in English by default, so the note types, the relations
 
 ### S7. English messages and documents (done 2026-12-27)
 
-- The MCP instructions, tool descriptions and answers, the text hooks add, error and terminal messages, and `docs/` are in English.
+- The MCP instructions, tool descriptions and answers, the text hooks add, error and terminal messages, `docs/`, code comments and `CLAUDE.md` are in English.
 - The AI is told to write notes in the language the user writes in. English instructions must not turn Korean notes into English ones.
 - The length limits of the text hooks add stay the same.
 - Labels already written into the body of earlier notes (`완료 기준`, `확인한 것`, `예전 상태`) stay, because they are content. Changing them would make the same note look different on the phone and the PC.
