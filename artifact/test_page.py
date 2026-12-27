@@ -846,3 +846,12 @@ def test_views_switch(page):
     assert seen() == [False, True]
     page.fill("#q", "")
     assert seen() == [True, False]
+
+
+def test_leaving_the_graph_draws_nothing_that_is_gone(page):
+    page.click("#v-graph")
+    page.wait_for_timeout(200)
+    page.click("#v-flow")
+    page.click("#p-talk")                                      # 점이 사라진 뒤에 남은 선을 그리면 오류가 난다
+    page.evaluate("new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)))")
+    assert page.locator("#p-talk").get_attribute("aria-pressed") == "true"

@@ -359,7 +359,7 @@ let armed='';
 function close(){S.hidden=true;openId=null;form=null;armed='';dock();redraw()}
 /* 이 노트가 있는 칸으로 간다 */
 function turn(n){const p=paneOf(n),q=p==='work'&&proj&&proj!==n.id&&proj!==n.project&&n.type!=='주제'?'':proj;if(n.type!=='주제'&&!inWork(n)&&FRAME.includes(n.type)||p===pane&&q===proj)return;go(p,q)}
-function go(p,q=proj){pane=p;proj=q;openId=null;try{localStorage.setItem('hub-pane',p);localStorage.setItem('hub-proj',q)}catch{}P.clear();eye.free=false;draw()}
+function go(p,q=proj){pane=p;proj=q;openId=null;try{localStorage.setItem('hub-pane',p);localStorage.setItem('hub-proj',q)}catch{}P.clear();E=[];eye.free=false;draw()}
 function show(id,keep){const n=notes.get(id);if(!n)return;if(!keep)turn(n);openId=id;form=null;if(!keep)armed='';
   const sec=(t,v)=>v?`<h3>${t}</h3><pre>${esc(v)}</pre>`:'',tp=topicsOf(n).map(i=>notes.get(i)),area=notes.get(n.area),now=newest(n),rank=o=>SAID.indexOf(relation(n,o).split(', ')[0]),near=all().filter(o=>o.id!==id&&o!==area&&!tp.includes(o)&&(o.area===id||(n.links||[]).includes(o.id)||(o.links||[]).includes(id))).sort((a,b)=>(rank(a)<0)-(rank(b)<0)||rank(a)-rank(b)||byId(a,b));
   const prop=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'',to=o=>`<button class="to" data-id="${esc(o.id)}">${esc(o.title)}</button>`,day=new Date(n.createdAt);
