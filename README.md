@@ -64,14 +64,14 @@ Onthread는 이렇게 풉니다.
 ## 동작 방식
 
 ```mermaid
-flowchart LR
-    A["AI 앱<br/>(Claude Code)"] <-->|"저장 · 검색"| M["MCP 서버<br/>server.py"]
-    H["훅<br/>hook.py · brief.py"] -->|"시작할 때 짧은 기억"| A
-    M <--> S["저장소<br/>store.py"]
-    H --> S
-    S <--> F[("마크다운 노트<br/>원본")]
-    S <--> I[("SQLite FTS5<br/>색인")]
-    F <-->|"transfer.py<br/>가져오기 · 내보내기"| W["화면<br/>artifact/index.html"]
+flowchart TB
+    H["훅 · hook.py, brief.py"] -->|"시작할 때 짧은 기억"| A["AI 앱 · Claude Code"]
+    A <-->|"저장, 검색"| M["MCP 서버 · server.py"]
+    M <--> S["저장소 · store.py"]
+    S --> H
+    S <--> F[("마크다운 노트 (원본)")]
+    S <--> I[("SQLite FTS5 (색인)")]
+    F <-->|"가져오기, 내보내기 · transfer.py"| W["화면 · artifact/index.html"]
 ```
 
 기억은 이런 모양으로 쌓입니다.
