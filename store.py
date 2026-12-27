@@ -10,12 +10,18 @@ from pathlib import Path
 
 import yaml
 
-PREFIX = {"프로젝트": "PRJ", "담당": "AREA", "주제": "TOPIC", "요청": "ASK", "기록": "NOTE", "아이디어": "IDEA", "동작방식": "HOW",
-          "결정": "DEC", "문제": "ISSUE", "작업": "TASK", "진행": "LOG"}
-FRAME = ("프로젝트", "담당", "주제")       # 노트를 묶는 종류. 다른 노트에 담당이나 주제로 붙는다
+PREFIX = {"project": "PRJ", "area": "AREA", "topic": "TOPIC", "request": "ASK", "record": "NOTE", "idea": "IDEA", "mechanism": "HOW",
+          "decision": "DEC", "issue": "ISSUE", "task": "TASK", "log": "LOG"}
+FRAME = ("project", "area", "topic")       # 노트를 묶는 종류. 다른 노트에 담당이나 주제로 붙는다
 # 관계: (이 노트에서 본 상대, 상대에서 본 이 노트). artifact/index.html에도 같은 이름이 있다.
-RELS = {"이유": ("이유", "결과"), "해결": ("해결한 문제", "해결"), "대체": ("예전 내용", "새 내용"), "이어짐": ("앞선 일", "다음 일")}
-SCHEMA = 3
+RELS = {"reason": ("reason", "result"), "solves": ("issue solved", "solved by"), "replaces": ("earlier version", "newer version"),
+        "follows": ("earlier work", "later work")}
+# 처음에는 종류와 관계를 한국어로 저장했다. 읽을 때 영어 이름으로 바꾼다. artifact/index.html의 KO와 같다.
+KOREAN = {"프로젝트": "project", "담당": "area", "주제": "topic", "요청": "request", "기록": "record", "아이디어": "idea",
+          "동작방식": "mechanism", "결정": "decision", "문제": "issue", "작업": "task", "진행": "log",
+          "이유": "reason", "해결": "solves", "대체": "replaces", "이어짐": "follows"}
+STRAY, OLD_STRAY = "Unsorted", "미분류"      # 어느 프로젝트의 일도 아닌 이야기. 화면에서는 대화 칸에 나온다
+SCHEMA = 4
 SUMMARY_MAX = 120
 TOPIC_MAX, TOPIC_LEN = 3, 30        # 노트 하나에 붙이는 주제 수, 주제와 담당 이름의 길이
 BODY_MAX = 2000                    # 노트 하나를 열 때 돌려주는 최대 글자 수
@@ -67,6 +73,27 @@ def read_note(path):
 
 def safe_name(text):
     return one_line(re.sub(r'[\\/:*?"<>|#^\[\]]', " ", text))
+
+
+def english(note):
+    """한국어 이름으로 적은 노트를 영어 이름으로. 파일의 관계 항목, 내보낸 파일의 type과 rels를 모두 본다."""
+    if not isinstance(note, dict):
+        return note
+    name = lambda v: KOREAN.get(v, v) if isinstance(v, str) else v
+    out = {}
+    for k, v in note.items():
+        new = name(k) if name(k) in RELS else k
+        if new in out and new in RELS:          # 손으로 두 이름을 모두 적었다
+            out[new] = [x for part in (out[new], v) for x in (part if isinstance(part, list) else [part]) if x]
+        else:
+            out[new] = v
+    if "type" in out:
+        out["type"] = name(out["type"])
+    if isinstance(out.get("rels"), dict):
+        out["rels"] = {i: name(kind) for i, kind in out["rels"].items()}
+    if out.get("type") == "project" and out.get("title") == OLD_STRAY:
+        out["title"] = STRAY
+    return out
 
 
 def topic_key(name):
@@ -130,7 +157,7 @@ class Store:
             meta = yaml.safe_load(m.group(1))
         except yaml.YAMLError:
             return None, text
-        return (meta if isinstance(meta, dict) else None), m.group(2).strip()
+        return (english(meta) if isinstance(meta, dict) else None), m.group(2).strip()
 
     def _index(self, path, rel, mtime):
         meta, body = self._parse(path)
@@ -206,18 +233,19 @@ class Store:
 
     def project_id(self, name, create=False):
         self.sync()
-        row = self.db.execute("select id from notes where type='프로젝트' and (id=? or title=?)",
+        name = STRAY if one_line(name) == OLD_STRAY else name
+        row = self.db.execute("select id from notes where type='project' and (id=? or title=?)",
                               (name, one_line(name))).fetchone()
         if row:
             return row[0]
         if create:
-            return self.save("프로젝트", name, name, "")
-        names = [t for (t,) in self.db.execute("select title from notes where type='프로젝트'")]
+            return self.save("project", name, name, "")
+        names = [t for (t,) in self.db.execute("select title from notes where type='project'")]
         raise StoreError(f"'{name}' 프로젝트가 없습니다. 있는 프로젝트: {', '.join(names) or '없음'}")
 
     # ---------- 주제 ----------
     def topics(self):
-        return self.db.execute("select id,title from notes where type='주제' order by id").fetchall()
+        return self.db.execute("select id,title from notes where type='topic' order by id").fetchall()
 
     def topics_of(self, nid):
         names = dict(self.topics())
@@ -239,7 +267,7 @@ class Store:
         out = []
         for k, name in clean.items():
             try:
-                out.append(find(k) or self.save("주제", name, name, ""))
+                out.append(find(k) or self.save("topic", name, name, ""))
             except StoreError:                  # 다른 세션이 방금 같은 주제를 만들었다
                 self.sync()
                 if not find(k):
@@ -251,7 +279,7 @@ class Store:
     def areas(self, project):
         """프로젝트의 담당과 노트 수."""
         return self.db.execute("select a.id,a.title,(select count(*) from notes n where n.area=a.id) from notes a "
-                               "where a.type='담당' and a.project=? order by a.id", (self.project_id(project),)).fetchall()
+                               "where a.type='area' and a.project=? order by a.id", (self.project_id(project),)).fetchall()
 
     def area_of(self, nid):
         row = self.db.execute("select a.title from notes n join notes a on a.id=n.area where n.id=?", (nid,)).fetchone()
@@ -272,7 +300,7 @@ class Store:
         """있는 담당을 찾고, 없으면 만든다."""
         find = lambda: next((i for i, t, _ in self.areas(pid) if topic_key(t) == topic_key(name)), None)
         try:
-            return find() or self.save("담당", name, name, "", pid)
+            return find() or self.save("area", name, name, "", pid)
         except StoreError:                      # 다른 세션이 방금 같은 담당을 만들었다
             self.sync()
             if not find():
@@ -282,10 +310,10 @@ class Store:
     # ---------- 연결과 관계 ----------
     def _check_links(self, links, rels, nid=""):
         """관계까지 합친 {ID: 관계}. 관계가 없으면 빈칸."""
-        out = {**dict.fromkeys(links, ""), **(rels or {})}
+        out = {**dict.fromkeys(links, ""), **{i: KOREAN.get(k, k) for i, k in (rels or {}).items()}}
         for i, kind in out.items():
             if kind and kind not in RELS:
-                raise StoreError(f"없는 관계: {kind}. 이유, 해결, 대체, 이어짐 중 하나를 쓰세요.")
+                raise StoreError(f"없는 관계: {kind}. {', '.join(RELS)} 중 하나를 쓰세요.")
             if i == nid:
                 raise StoreError("노트를 자기 자신과 이을 수 없습니다.")
             if self._row(i)["type"] in FRAME and kind:
@@ -311,7 +339,7 @@ class Store:
         """이 노트를 대신하는, 지금 유효한 노트. 바뀐 적이 없으면 빈칸."""
         seen, at = {nid}, nid
         while True:
-            row = self.db.execute("select n.id from links l join notes n on n.id=l.src where l.dst=? and l.kind='대체' "
+            row = self.db.execute("select n.id from links l join notes n on n.id=l.src where l.dst=? and l.kind='replaces' "
                                   "order by n.mtime desc, n.id desc", (at,)).fetchone()
             if not row or row[0] in seen:
                 return at if at != nid else ""
@@ -321,7 +349,7 @@ class Store:
     def relation(self, nid, other):
         """nid에서 본 other의 뜻. 뜻 없는 연결이면 빈칸."""
         if self.newest(nid) == other:
-            return RELS["대체"][1]
+            return RELS["replaces"][1]
         rows = self.db.execute("select kind,0 from links where src=? and dst=? union all select kind,1 from links "
                                "where src=? and dst=?", (nid, other, other, nid)).fetchall()
         return ", ".join(dict.fromkeys(RELS[k][back] for k, back in rows if k))
@@ -336,20 +364,23 @@ class Store:
     def save(self, kind, title, summary, body, project="", links=(), topics=(), area="", rels=None, quote=""):
         """rels는 {ID: 관계}. links에 없어도 이어진다. quote는 사용자가 한 말 원문이다."""
         self.sync()
+        kind = KOREAN.get(kind, kind)
         if kind not in PREFIX:
             raise StoreError(f"종류는 {', '.join(PREFIX)} 중 하나여야 합니다.")
         title, summary = one_line(title), one_line(summary)
+        if kind == "project" and title == OLD_STRAY:
+            title = STRAY
         if not title or not summary:
             raise StoreError("제목과 한 줄 요약이 필요합니다.")
         if len(summary) > SUMMARY_MAX:
             raise StoreError(f"요약은 {SUMMARY_MAX}자 이하여야 합니다. (현재 {len(summary)}자)")
-        if kind == "요청" and not quote.strip():
+        if kind == "request" and not quote.strip():
             raise StoreError("요청에는 사용자가 한 말이 필요합니다. quote에 오타까지 그대로 적으세요.")
-        if kind == "담당" and not project:
+        if kind == "area" and not project:
             raise StoreError("담당에는 프로젝트가 필요합니다.")
         names, area = self._topic_names(topics), self._area_name(area, kind, project)
         links = self._check_links(links, rels)
-        pid = self.project_id(project, create=True) if project and kind not in ("프로젝트", "주제") else ""
+        pid = self.project_id(project, create=True) if project and kind not in ("project", "topic") else ""
         if names or area:                       # 노트가 거부될 때 주제나 담당만 남지 않게 먼저 확인한다
             self._refuse_same(kind, title, pid)
         links.update(dict.fromkeys(self._topic_ids(names), ""))
@@ -378,11 +409,11 @@ class Store:
 
     @staticmethod
     def folder(kind, title, project):
-        return {"프로젝트": title, "주제": "주제"}.get(kind, project)
+        return {"project": title, "topic": "Topics"}.get(kind, project)
 
     def note_path(self, nid, title, project):
         name = f"{nid} {safe_name(title)}"[:80].strip(" .")
-        return self.root / (safe_name(project).strip(" .") or "미분류") / f"{name}.md"
+        return self.root / (safe_name(project).strip(" .") or STRAY) / f"{name}.md"
 
     def update(self, nid, summary, body, topics=None, area=None, links=(), rels=None):
         """topics와 area가 None이면 그대로 두고, 값이 있으면 그것으로 바꾼다. links와 rels는 있던 연결에 더한다."""
@@ -448,9 +479,9 @@ class Store:
         바뀐 노트를 찾았으면 지금 유효한 노트가 맨 앞이다. 프로젝트는 모든 노트와 이어져 있어 따라가지 않고,
         주제와 담당은 직접 찾았을 때만 따라간다."""
         pid = self.project_id(project) if project else ""
-        top = [r[0] for r in found if r[1] != "프로젝트"][:NEAR_FROM]
+        top = [r[0] for r in found if r[1] != "project"][:NEAR_FROM]
         seen, out = {r[0] for r in found}, []
-        pick = "select id,type,title,summary from notes where type not in ('프로젝트','담당','주제') and (?='' or project=?) and "
+        pick = "select id,type,title,summary from notes where type not in ('project','area','topic') and (?='' or project=?) and "
         for src in top:
             for r in self.db.execute(pick + "id=?", (pid, pid, self.newest(src))).fetchall():
                 if r[0] not in seen:

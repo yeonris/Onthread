@@ -71,14 +71,14 @@ def find(query, **more):
 def test_tools_are_only_for_memory(talk):
     told, tools, _ = talk()
     assert tools == {"save_note", "update_note", "search_notes", "open_note"}
-    assert "주제는 하나만" in told and "담당" in told and "대체" in told and "DevGraph" in told
+    assert "주제는 하나만" in told and "담당" in told and "replaces" in told and "DevGraph" in told
 
 
 def test_topics_are_asked_for_and_limited(talk):
-    *_, out = talk(note("아이디어", "상인"), note("아이디어", "전투", topics=["게임"]),
+    *_, out = talk(note("idea", "상인"), note("idea", "전투", topics=["게임"]),
                    ("update_note", dict(id="IDEA-001", summary="b", body="c", topics=["게임", "LLM"])),
-                   note("주제", "x"), note("담당", "x"), note("기록", "병원"),
-                   note("기록", "산책", topics=["건강", "운동", "생산성"]),
+                   note("topic", "x"), note("area", "x"), note("record", "병원"),
+                   note("record", "산책", topics=["건강", "운동", "생산성"]),
                    ("update_note", dict(id="NOTE-001", summary="b", body="c", topics=["건강", "운동", "생산성"])))
     assert "주제가 없습니다" in out[0] and "게임" in out[1]                    # 빠뜨리면 AI에게 바로 알린다
     assert "게임, LLM" in out[2] and "NOTE-001" in out[5]
@@ -86,8 +86,8 @@ def test_topics_are_asked_for_and_limited(talk):
 
 
 def test_new_area_names_are_shown_next_to_the_known_ones(talk):
-    *_, out = talk(note("작업", "정류장 표시", area="화면"), note("작업", "버튼", area="화 면"), note("작업", "글씨", area="UI"),
-                   note("작업", "빈 담당"), ("update_note", dict(id="TASK-003", summary="b", body="c", area="화면")))
+    *_, out = talk(note("task", "정류장 표시", area="화면"), note("task", "버튼", area="화 면"), note("task", "글씨", area="UI"),
+                   note("task", "빈 담당"), ("update_note", dict(id="TASK-003", summary="b", body="c", area="화면")))
     assert "담당: 화면" in out[0] and "새 담당" not in out[1]
     assert "새 담당을 만들었습니다: UI" in out[2] and "있는 담당: 화면" in out[2]
     assert "담당이 없습니다" in out[3] and "화면" in out[3]
@@ -96,35 +96,35 @@ def test_new_area_names_are_shown_next_to_the_known_ones(talk):
 
 
 def test_requests_keep_my_words(talk):
-    told, _, out = talk(note("요청", "지도 크게"), note("요청", "지도 크게", quote="지도좀 크게해줘 답답해"),
-                        note("결정", "지도 두 배", links=["이유:ASK-001"]), ("open_note", dict(id="ASK-001")), find("답답해"))
+    told, _, out = talk(note("request", "지도 크게"), note("request", "지도 크게", quote="지도좀 크게해줘 답답해"),
+                        note("decision", "지도 두 배", links=["reason:ASK-001"]), ("open_note", dict(id="ASK-001")), find("답답해"))
     assert out[0].startswith("거부됨") and "quote" in out[0]
     assert "ASK-001" in out[1] and "공통" in out[1]                            # 담당이 없으면 공통이라고 알린다
-    assert "지도좀 크게해줘 답답해" in out[3] and "결과: DEC-001 지도 두 배" in out[3] and "ASK-001" in out[4]
-    assert "요청" in told and "비밀번호" in told and "공통" in told
+    assert "지도좀 크게해줘 답답해" in out[3] and "result: DEC-001 지도 두 배" in out[3] and "ASK-001" in out[4]
+    assert "request" in told and "비밀번호" in told and "공통" in told
 
 
 def test_talk_outside_the_project_is_kept_apart(talk):
-    told, _, out = talk(note("기록", "병원", project="미분류", topics=["건강"]), note("결정", "저녁마다 걷기", project="미분류"), find("걷기", project="버스 게임"))
-    assert "미분류" in told and "담당" not in out[1] and out[1].startswith("저장됨") and ("거부됨" in out[2] or "결과 없음" in out[2])
+    told, _, out = talk(note("record", "병원", project="Unsorted", topics=["건강"]), note("decision", "저녁마다 걷기", project="Unsorted"), find("걷기", project="버스 게임"))
+    assert "Unsorted" in told and "담당" not in out[1] and out[1].startswith("저장됨") and ("거부됨" in out[2] or "결과 없음" in out[2])
 
 
 def test_search_tells_relations_and_what_is_in_force(talk):
     *_, out = talk(
-        note("결정", "직접 그리기", area="화면"), note("결정", "공공데이터", area="화면", links=["대체:DEC-001"], quote="그냥 공공데이타 쓰자"),
-        note("문제", "느린 저장", area="서버"), note("작업", "묶어서 저장", area="서버", links=["해결: ISSUE-001", "DEC-002"]),
-        note("작업", "x", links=["비슷함:DEC-001"]), note("작업", "y", links=["DEC-099"]),
-        ("update_note", dict(id="TASK-001", summary="b", body="c", links=["이유:DEC-002"])),
+        note("decision", "직접 그리기", area="화면"), note("decision", "공공데이터", area="화면", links=["replaces:DEC-001"], quote="그냥 공공데이타 쓰자"),
+        note("issue", "느린 저장", area="서버"), note("task", "묶어서 저장", area="서버", links=["solves: ISSUE-001", "DEC-002"]),
+        note("task", "x", links=["비슷함:DEC-001"]), note("task", "y", links=["DEC-099"]),
+        ("update_note", dict(id="TASK-001", summary="b", body="c", links=["reason:DEC-002"])),
         find("그리기"), find("느린", project="버스 게임", area="서버"), find("느린", area="기획"), find("없는말"),
         ("open_note", dict(id="DEC-002")), ("open_note", dict(id="DEC-001")))
-    assert out[4].startswith("거부됨") and "이유, 해결, 대체, 이어짐" in out[4] and out[5].startswith("거부됨")
+    assert out[4].startswith("거부됨") and "reason, solves, replaces, follows" in out[4] and out[5].startswith("거부됨")
     first, head, *linked = out[7].splitlines()
-    assert first == "DEC-001 [결정] 직접 그리기: 직접 그리기 요약 → 바뀜. 지금은 DEC-002" and "연결" in head
-    assert linked[0] == "DEC-002 [결정] 공공데이터: 공공데이터 요약 (DEC-001의 새 내용)"
-    assert "TASK-001 [작업] 묶어서 저장: b (ISSUE-001의 해결)" in out[8] and "거부됨" in out[9] and "화면, 서버" in out[9]
+    assert first == "DEC-001 [decision] 직접 그리기: 직접 그리기 요약 → 바뀜. 지금은 DEC-002" and "연결" in head
+    assert linked[0] == "DEC-002 [decision] 공공데이터: 공공데이터 요약 (DEC-001: newer version)"
+    assert "TASK-001 [task] 묶어서 저장: b (ISSUE-001: solved by)" in out[8] and "거부됨" in out[9] and "화면, 서버" in out[9]
     assert out[10].startswith("결과 없음")
     assert "그냥 공공데이타 쓰자" in out[11] and "담당: 화면" in out[11]
-    assert "예전 내용: DEC-001 직접 그리기" in out[11] and "결과: TASK-001 묶어서 저장" in out[11]
+    assert "earlier version: DEC-001 직접 그리기" in out[11] and "result: TASK-001 묶어서 저장" in out[11]
     assert "지금은 DEC-002" in out[12]
 
 
@@ -159,14 +159,14 @@ def told(out, event):
 def filled(env):
     from store import Store
     s, p = Store(env[1]), "버스 게임"
-    s.save("프로젝트", p, "정류장을 잇는 게임", "")
-    old = s.save("결정", "직접 그리기", "지도를 손으로 그린다", "본문", p, area="화면")
-    new = s.save("결정", "공공데이터", "지도는 공공데이터로 한다", "본문", p, area="화면", rels={old: "대체"})
-    bug = s.save("문제", "느린 저장", "저장이 4초 걸린다", "본문", p, area="서버")
-    s.save("문제", "깨진 글씨", "노선 이름이 깨진다", "본문", p, area="화면")
-    s.save("작업", "묶어서 저장", "0.3초로 줄였다", "본문", p, area="서버", rels={bug: "해결", new: "이유"})
-    s.save("작업", "정류장 표시", "정류장을 점으로 찍었다", "본문", p, area="화면")
-    s.save("작업", "남의 일", "다른 프로젝트의 일", "본문", "다른 앱", area="화면")
+    s.save("project", p, "정류장을 잇는 게임", "")
+    old = s.save("decision", "직접 그리기", "지도를 손으로 그린다", "본문", p, area="화면")
+    new = s.save("decision", "공공데이터", "지도는 공공데이터로 한다", "본문", p, area="화면", rels={old: "replaces"})
+    bug = s.save("issue", "느린 저장", "저장이 4초 걸린다", "본문", p, area="서버")
+    s.save("issue", "깨진 글씨", "노선 이름이 깨진다", "본문", p, area="화면")
+    s.save("task", "묶어서 저장", "0.3초로 줄였다", "본문", p, area="서버", rels={bug: "solves", new: "reason"})
+    s.save("task", "정류장 표시", "정류장을 점으로 찍었다", "본문", p, area="화면")
+    s.save("task", "남의 일", "다른 프로젝트의 일", "본문", "다른 앱", area="화면")
     return s
 
 
@@ -184,8 +184,8 @@ def test_new_session_gets_the_whole_picture(env, filled):
 def test_my_latest_requests_are_told_in_my_words(env, filled):
     p = "버스 게임"
     for i in range(4):
-        filled.save("요청", f"요청 {i}", f"정리한 뜻 {i}", "", p, quote=f"이거 {i}번 고쳐줘잉")
-    filled.save("요청", "바꾼 말", "뜻", "", p, quote="아니 그거 말고", rels={"ASK-004": "대체"})
+        filled.save("request", f"요청 {i}", f"정리한 뜻 {i}", "", p, quote=f"이거 {i}번 고쳐줘잉")
+    filled.save("request", "바꾼 말", "뜻", "", p, quote="아니 그거 말고", rels={"ASK-004": "replaces"})
     text = told(hook(env, "SessionStart", source="startup"), "SessionStart")
     assert "아니 그거 말고" in text and "이거 2번 고쳐줘잉" in text and "이거 1번 고쳐줘잉" in text
     assert "이거 3번" not in text and "이거 0번" not in text                     # 바뀐 말과 오래된 말은 넣지 않는다
@@ -193,11 +193,11 @@ def test_my_latest_requests_are_told_in_my_words(env, filled):
 
 def test_agent_also_gets_what_the_whole_project_shares(env, filled):
     p = "버스 게임"
-    old = filled.save("결정", "옛 공통", "예전 것", "", p)
-    filled.save("결정", "의존성 허락", "새 의존성은 허락받는다", "", p, rels={old: "대체"})
-    filled.save("요청", "한국어", "한국어로 답한다", "", p, quote="한국어로 말해")
-    filled.save("요청", "버튼", "버튼을 키운다", "", p, area="화면", quote="버튼이 너무 작아")
-    filled.save("요청", "빠르게", "저장을 줄인다", "", p, area="서버", quote="저장 왜이렇게 느려")
+    old = filled.save("decision", "옛 공통", "예전 것", "", p)
+    filled.save("decision", "의존성 허락", "새 의존성은 허락받는다", "", p, rels={old: "replaces"})
+    filled.save("request", "한국어", "한국어로 답한다", "", p, quote="한국어로 말해")
+    filled.save("request", "버튼", "버튼을 키운다", "", p, area="화면", quote="버튼이 너무 작아")
+    filled.save("request", "빠르게", "저장을 줄인다", "", p, area="서버", quote="저장 왜이렇게 느려")
     text = told(hook(env, "SubagentStart", agent_id="a", agent_type="server 서버"), "SubagentStart")
     assert "의존성 허락" in text and "한국어로 말해" in text and "저장 왜이렇게 느려" in text and "묶어서 저장" in text
     assert "옛 공통" not in text and "버튼이" not in text and "공공데이터" not in text and len(text) <= 900
@@ -205,11 +205,11 @@ def test_agent_also_gets_what_the_whole_project_shares(env, filled):
 
 def test_my_words_are_the_last_to_be_cut(env, filled):
     for i in range(12):
-        for kind in ("결정", "문제", "작업"):
+        for kind in ("decision", "issue", "task"):
             for area in ("서버", ""):
                 filled.save(kind, f"{area}{kind}의 꽤 길게 적은 제목 {i}", "가" * 110, "", "버스 게임", area=area)
     for i in range(3):
-        filled.save("요청", f"요청 {i}", "뜻", "", "버스 게임", quote=f"이거 {i}번 고쳐줘잉 " + "나" * 60)
+        filled.save("request", f"요청 {i}", "뜻", "", "버스 게임", quote=f"이거 {i}번 고쳐줘잉 " + "나" * 60)
     for event, name in (("SessionStart", ""), ("SubagentStart", "서버"), ("SubagentStart", "general-purpose")):
         text = told(hook(env, event, agent_id="a", agent_type=name), event)
         rows = [l for l in text.splitlines() if l.startswith("- ")]
@@ -220,7 +220,7 @@ def test_my_words_are_the_last_to_be_cut(env, filled):
 
 def test_whole_picture_stays_short(env, filled):
     for i in range(40):
-        filled.save("결정", f"아주 긴 결정의 제목이 여기에 있다 {i}", "가" * 120, "본문", "버스 게임", area=f"담당 이름 {i}")
+        filled.save("decision", f"아주 긴 결정의 제목이 여기에 있다 {i}", "가" * 120, "본문", "버스 게임", area=f"담당 이름 {i}")
     text = told(hook(env, "SessionStart", source="startup"), "SessionStart")
     assert len(text) <= 900 and "search_notes" in text and "외 " in text          # 줄인 것은 몇 개인지 알린다
 

@@ -14,7 +14,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from store import ID_RE, PREFIX, RELS, SUMMARY_MAX, Store, StoreError, now, one_line, topic_key
+from store import ID_RE, PREFIX, RELS, SUMMARY_MAX, Store, StoreError, english, now, one_line, topic_key
 
 FORMAT = 2
 TEXTS = ("type", "title", "summary", "body", "quote")
@@ -25,8 +25,8 @@ FIELDS = {"id", *REFS, "links", "rels", "createdAt", "updatedAt", *TEXTS}
 # 형식 1: 개발 추적이 있던 때의 파일. 읽을 때 지금 모양으로 바꾼다.
 OLD_FIELDS = {"id", "project", "parent", "links", "createdAt", "updatedAt", "doneWhen", "evidence", "status", *TEXTS}
 OLD_PREFIX = {"목표": "GOAL", "요구사항": "REQ", "변경제안": "CHG"}
-OLD_STATUS = {"목표": ("초안", "진행중", "완료"), "요구사항": ("초안", "진행중", "완료"), "작업": ("대기", "진행중", "확인대기", "완료")}
-OLD_PARENT = {"요구사항": "목표", "작업": "요구사항"}
+OLD_STATUS = {"목표": ("초안", "진행중", "완료"), "요구사항": ("초안", "진행중", "완료"), "task": ("대기", "진행중", "확인대기", "완료")}
+OLD_PARENT = {"요구사항": "목표", "task": "요구사항"}
 TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
 
 @dataclass
@@ -129,12 +129,12 @@ def upgrade(n):
     """형식 1의 노트를 지금 모양으로. 번호는 그대로 두고, 없어진 항목은 본문 끝에 적는다."""
     kind = n["type"]
     if kind in OLD_PREFIX:
-        kind = "아이디어" if kind == "변경제안" or n["status"] == "초안" else "결정"
+        kind = "idea" if kind == "변경제안" or n["status"] == "초안" else "decision"
     body = "\n\n".join([*([n["body"]] if n["body"] else []), *(
         f"{name}: {n[k]}" for k, name in (("doneWhen", "완료 기준"), ("evidence", "확인한 것"), ("status", "예전 상태")) if n[k])])
     up = n["parent"]
     return {**{k: n[k] for k in FIELDS & OLD_FIELDS}, "type": kind, "body": body, "area": "",
-            "links": list(dict.fromkeys([*n["links"], *([up] if up else [])])), "rels": {up: "이유"} if up else {}}
+            "links": list(dict.fromkeys([*n["links"], *([up] if up else [])])), "rels": {up: "reason"} if up else {}}
 
 
 def check(data):
@@ -142,13 +142,14 @@ def check(data):
     if not isinstance(data, dict) or data.get("format") not in (1, FORMAT) or not isinstance(data.get("notes"), list):
         raise StoreError("통합 기록 저장소에서 내보낸 파일이 아닙니다.")
     old = data["format"] != FORMAT
-    fields, prefix = (OLD_FIELDS, {**{k: PREFIX[k] for k in PREFIX if k not in ("담당", "문제", "요청")}, **OLD_PREFIX}) if old else (FIELDS, PREFIX)
+    fields, prefix = (OLD_FIELDS, {**{k: PREFIX[k] for k in PREFIX if k not in ("area", "issue", "request")}, **OLD_PREFIX}) if old else (FIELDS, PREFIX)
     aka, synced = data.get("aka", {}), data.get("synced", {})
     if not (isinstance(aka, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in aka.values())
             and isinstance(synced, dict) and all(isinstance(v, str) for v in synced.values())):
         raise StoreError("aka나 synced 형식이 잘못됐습니다.")
     notes = {}
     for i, raw in enumerate(data["notes"], 1):
+        raw = english(raw)
         def need(ok, why):
             if not ok:
                 raise StoreError(f"{i}번째 노트({raw.get('id') if isinstance(raw, dict) else '?'}): {why}")
@@ -166,7 +167,7 @@ def check(data):
         except UnicodeEncodeError:
             need(False, "저장할 수 없는 글자가 있습니다.")
         need(n["type"] in prefix, f"없는 종류: {n['type']}")
-        ok = [prefix[n["type"]], *(OLD_PREFIX.values() if not old and n["type"] in ("결정", "아이디어") else [])]
+        ok = [prefix[n["type"]], *(OLD_PREFIX.values() if not old and n["type"] in ("decision", "idea") else [])]
         need(re.fullmatch(f"(?:{'|'.join(ok)})" + r"-\d+", n["id"]), "번호가 종류와 맞지 않습니다.")
         need(n["id"] not in notes, "번호가 겹칩니다.")
         need(n["title"], "제목이 없습니다.")
@@ -180,9 +181,9 @@ def check(data):
         if old and n["parent"] and (n["type"] not in OLD_PARENT or kind(n["parent"]) not in ("", OLD_PARENT[n["type"]])):
             raise StoreError(f"{n['id']}의 상위 항목이 잘못됐습니다: {n['parent']}")
         for k in () if old else REFS:
-            if kind(n[k]) not in ("", NAMES[k]):
+            if kind(n[k]) not in ("", k):
                 raise StoreError(f"{n['id']}의 {NAMES[k]}이 잘못됐습니다: {n[k]}")
-        if old and kind(n["project"]) not in ("", "프로젝트"):
+        if old and kind(n["project"]) not in ("", "project"):
             raise StoreError(f"{n['id']}의 프로젝트가 잘못됐습니다: {n['project']}")
     if old:
         notes = {i: upgrade(n) for i, n in notes.items()}
@@ -199,8 +200,8 @@ def match(notes, aka, mine):
         if hit and hit not in ids.values():
             ids[i] = hit
     # 시각이 달라도 이름이 같은 프로젝트와 주제, 같은 프로젝트의 담당은 한 노트로 본다. 담당은 프로젝트를 먼저 맞춘 뒤에 본다.
-    for kind in ("프로젝트", "주제", "담당"):
-        same = lambda n, pid="": (n["title"] if kind == "프로젝트" else topic_key(n["title"]), pid if kind == "담당" else "")
+    for kind in ("project", "topic", "area"):
+        same = lambda n, pid="": (n["title"] if kind == "project" else topic_key(n["title"]), pid if kind == "area" else "")
         free = {same(n, n["project"]): i for i, (n, _, _) in mine.items() if n["type"] == kind and i not in ids.values()}
         for i, n in notes.items():
             k = same(n, ids.get(n["project"], "?"))

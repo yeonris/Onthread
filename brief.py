@@ -26,11 +26,11 @@ def area_for(name, areas):
 
 
 def rows(store, kind, pid, areas=None, gone=""):
-    """유효한 노트. areas는 담당 ID들이고 빈칸은 공통, None이면 모두다. gone이 '대체'면 바뀐 노트를, '해결'이면 풀린 문제를 뺀다. 많이 이어진 것, 새것 순서다."""
+    """유효한 노트. areas는 담당 ID들이고 빈칸은 공통, None이면 모두다. gone이 'replaces'면 바뀐 노트를, 'solves'면 풀린 문제를 뺀다. 많이 이어진 것, 새것 순서다."""
     return store.db.execute(
         "select n.id,n.title,n.summary from notes n where n.type=? and n.project=? "
         + (f"and n.area in ({','.join('?' * len(areas))}) " if areas is not None else "") + "and not exists (select 1 from links l join notes o on o.id=l.src where l.dst=n.id and l.kind=?) "
-        "order by " + ("(select count(*) from links l where l.dst=n.id) desc, " if gone == "대체" else "")
+        "order by " + ("(select count(*) from links l where l.dst=n.id) desc, " if gone == "replaces" else "")
         + "cast(substr(n.id, instr(n.id,'-')+1) as integer) desc", (kind, pid, *(areas or ()), gone or "-")).fetchall()
 
 
@@ -47,14 +47,14 @@ def brief(store, project, agent=""):
     areas = [a for a in store.areas(pid) if a[2]]
     aid, area = area_for(agent, areas)
     own, shared = ((aid,), (aid, "")) if aid else (None, None)
-    recent = [(store.meta(r[0]).get("created"), r) for kind in ("작업", "진행") for r in rows(store, kind, pid, own)[:3]]
+    recent = [(store.meta(r[0]).get("created"), r) for kind in ("task", "log") for r in rows(store, kind, pid, own)[:3]]
     size = SHORT_LINE if agent and not aid else LINE
     recent = [line(*r, size) + f" ({day(at)})" for at, r in sorted(recent, key=lambda x: str(x[0]), reverse=True)]
-    said = sorted(rows(store, "요청", pid, shared, "대체"), key=lambda r: -int(r[0].split("-")[1]))
+    said = sorted(rows(store, "request", pid, shared, "replaces"), key=lambda r: -int(r[0].split("-")[1]))
     parts = [["사용자의 최근 요청(한 말 그대로)", [clip(f'- {i} "{one_line(store.meta(i).get("quote") or t)}"', size) for i, t, _ in said[:3]], 0],
              ["최근에 한 일", recent[:3], 0]]
-    for name, kind, gone, most, where in (*([("프로젝트 공통 결정", "결정", "대체", 3, ("",))] if aid else []),
-                                          ("풀리지 않은 문제", "문제", "해결", 3, own), ("지금 유효한 결정", "결정", "대체", 5, own)):
+    for name, kind, gone, most, where in (*([("프로젝트 공통 결정", "decision", "replaces", 3, ("",))] if aid else []),
+                                          ("풀리지 않은 문제", "issue", "solves", 3, own), ("지금 유효한 결정", "decision", "replaces", 5, own)):
         found = rows(store, kind, pid, where, gone)
         parts.append([name, [line(*r, size) for r in found[:most]], len(found)])
     if not areas and not any(p[1] for p in parts):

@@ -23,7 +23,7 @@ sync, s.sync = s.sync, lambda: None      # 대량 생성 중에는 매번 훑지
 for target in (100, 1000, 5000):
     while n < target:
         t, a = random.choice(TOPIC), random.choice(ACT)
-        made.append(s.save(random.choice(["아이디어", "결정", "동작방식", "진행"]), f"{t} {a} {n}", f"{t}의 {a}에 대한 내용 {n}",
+        made.append(s.save(random.choice(["idea", "decision", "mechanism", "log"]), f"{t} {a} {n}", f"{t}의 {a}에 대한 내용 {n}",
                " ".join(random.choices(SENT, k=8)), f"프로젝트{n % 10}",
                            pick.sample(made, min(len(made), pick.randint(0, 2)))))
         n += 1

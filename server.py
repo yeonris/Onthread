@@ -3,22 +3,21 @@ import os
 
 from mcp.server.mcpserver import MCPServer
 
-from store import BODY_MAX, Store, StoreError
+from store import BODY_MAX, KOREAN, STRAY, Store, StoreError
 
 PROJECT = os.environ.get("GOAL_PROJECT", "")
-STRAY = "미분류"                    # 어느 프로젝트의 일도 아닌 이야기. 화면에서는 대화 칸에 나온다
 store = Store(os.environ.get("GOAL_MEMORY_DIR", "~/goal-memory-vault"))
 mcp = MCPServer("goal-memory", instructions=(
     "여러 세션과 에이전트가 함께 쓰는 장기기억이다. 남길 만한 것이 나오면 따로 부탁하지 않아도 save_note로 저장한다. "
-    "일상이나 업무에서 있었던 일, 알게 된 것, 사람이나 약속 이야기는 기록, 해 보고 싶은 생각은 아이디어다. "
-    "기록과 아이디어에는 topics로 주제를 붙인다. 주제는 하나만 붙이고, 정말 두 분야에 걸칠 때만 둘을 붙인다. "
-    "프로젝트에서는 마친 일(작업: 한 일, 이유, 결과), 정한 것(결정), 막힌 것(문제)을 area에 담당을 적어 저장한다. "
+    "일상이나 업무에서 있었던 일, 알게 된 것, 사람이나 약속 이야기는 record, 해 보고 싶은 생각은 idea다. "
+    "record와 idea에는 topics로 주제를 붙인다. 주제는 하나만 붙이고, 정말 두 분야에 걸칠 때만 둘을 붙인다. "
+    "프로젝트에서는 마친 일(task: 한 일, 이유, 결과), 정한 것(decision), 막힌 것(issue)을 area에 담당을 적어 저장한다. "
     "담당은 화면, 서버 같은 분야나 맡은 역할이다. 있는 담당을 먼저 쓴다. 프로젝트 전체에 걸린 것은 area를 비워 공통으로 둔다. "
-    "사용자가 프로젝트에 대해 해 달라고 하거나, 불만을 말하거나, 방향을 바꾸면 요청으로 저장한다. quote에 한 말을 그대로, summary에 뜻을 한 줄로 적는다. "
-    "'계속해' 같은 말과 비밀번호나 키가 든 말은 저장하지 않는다. 그 말 때문에 정한 것과 한 일은 이유로 잇는다. "
-    "일상처럼 이 프로젝트와 관계없는 이야기는 project를 미분류로 적는다. "
-    "links에는 관계를 붙일 수 있다. 이유:ID(그것 때문에 했다), 해결:ID(그 문제를 풀었다), 대체:ID(예전 결정을 바꿨다), 이어짐:ID(그다음에 한 일). "
-    "정한 것이 바뀌면 예전 노트를 고치지 말고 새 결정을 대체로 잇는다. "
+    "사용자가 프로젝트에 대해 해 달라고 하거나, 불만을 말하거나, 방향을 바꾸면 request로 저장한다. quote에 한 말을 그대로, summary에 뜻을 한 줄로 적는다. "
+    "'계속해' 같은 말과 비밀번호나 키가 든 말은 저장하지 않는다. 그 말 때문에 정한 것과 한 일은 reason으로 잇는다. "
+    "일상처럼 이 프로젝트와 관계없는 이야기는 project를 Unsorted로 적는다. "
+    "links에는 관계를 붙일 수 있다. reason:ID(그것 때문에 했다), solves:ID(그 문제를 풀었다), replaces:ID(예전 결정을 바꿨다), follows:ID(그다음에 한 일). "
+    "정한 것이 바뀌면 예전 노트를 고치지 말고 새 결정을 replaces로 잇는다. "
     "담당 일을 시작하기 전, 이미 정한 것을 바꾸기 전, 막힌 문제를 풀기 전에 search_notes로 찾는다. "
     "목록과 연결된 노트를 보고 필요한 노트만 open_note로 연다. '바뀜'이라고 나온 노트는 믿지 말고 지금 노트를 본다. "
     "지금 할 일과 진행 상태는 여기 적지 않는다. DevGraph가 맡는다."))
@@ -39,7 +38,7 @@ def few(topics):
 
 
 def split(links):
-    """'해결:ISSUE-001'과 'DEC-002'를 (뜻 없는 연결, {ID: 관계})로 나눈다."""
+    """'solves:ISSUE-001'과 'DEC-002'를 (뜻 없는 연결, {ID: 관계})로 나눈다."""
     pairs = [[x.strip() for x in str(i).replace("：", ":").rpartition(":")[::2]] for i in links or []]
     return [i for kind, i in pairs if not kind], {i: kind for kind, i in pairs if kind}
 
@@ -70,22 +69,23 @@ def told(what, field, mine, before):
 @mcp.tool()
 def save_note(type: str, title: str, summary: str, body: str, project: str = "", area: str = "",
               links: list[str] | None = None, topics: list[str] | None = None, quote: str = "") -> str:
-    """새 노트 저장. type: 요청/기록/아이디어/동작방식/결정/문제/작업/진행/프로젝트. 작업은 한 일, 이유, 결과를 적는다.
+    """새 노트 저장. type: request(사용자가 한 말)/record(있었던 일, 알게 된 것)/idea(생각)/mechanism(동작 방식)/decision(정한 것)/issue(막힌 것)/task(마친 일)/log(진행)/project. task는 한 일, 이유, 결과를 적는다.
     summary는 120자 이하 한 줄. area는 프로젝트 안의 담당(화면, 서버 같은 분야나 맡은 역할) 하나.
-    links는 관련 노트 ID. 뜻이 있으면 '이유:DEC-001', '해결:ISSUE-001', '대체:DEC-001', '이어짐:TASK-001'처럼 적는다.
-    topics는 게임, LLM처럼 다른 대화와도 묶일 넓은 주제 이름 하나. 정말 두 분야에 걸칠 때만 둘. 기록과 아이디어에는 꼭 붙인다.
-    quote는 사용자가 한 말을 오타까지 그대로 적는다. 요청에는 꼭 필요하다."""
+    links는 관련 노트 ID. 뜻이 있으면 'reason:DEC-001', 'solves:ISSUE-001', 'replaces:DEC-001', 'follows:TASK-001'처럼 적는다.
+    topics는 게임, LLM처럼 다른 대화와도 묶일 넓은 주제 이름 하나. 정말 두 분야에 걸칠 때만 둘. record와 idea에는 꼭 붙인다.
+    quote는 사용자가 한 말을 오타까지 그대로 적는다. request에는 꼭 필요하다."""
     def run():
-        if type in ("주제", "담당"):
+        kind = KOREAN.get(type, type)
+        if kind in ("topic", "area"):
             raise StoreError("주제와 담당은 따로 만들지 않습니다. 노트를 저장할 때 topics나 area에 이름을 적으세요.")
         where = project or PROJECT
         before, known, (plain, rels) = [t for _, t in store.topics()], areas(where), split(links)
-        nid = store.save(type, title, summary, body, where, plain, few(topics) or [], area, rels, quote)
+        nid = store.save(kind, title, summary, body, where, plain, few(topics) or [], area, rels, quote)
         mine, his = store.topics_of(nid), store.area_of(nid)
         out = f"저장됨: {nid}"
-        if his or where not in ("", STRAY) and type in ("요청", "작업", "결정", "문제", "동작방식", "진행"):
+        if his or where not in ("", STRAY) and kind in ("request", "task", "decision", "issue", "mechanism", "log"):
             out += told("담당", "area", [his] if his else [], known)
-        if mine or not his and type in ("기록", "아이디어"):
+        if mine or not his and kind in ("record", "idea"):
             out += told("주제", "topics", mine, before)
         return out
     return guard(run)
@@ -95,7 +95,7 @@ def save_note(type: str, title: str, summary: str, body: str, project: str = "",
 def update_note(id: str, summary: str, body: str, area: str | None = None, links: list[str] | None = None,
                 topics: list[str] | None = None) -> str:
     """노트 내용 교체. area와 topics를 주면 그것으로 바꾸고, 빼면 그대로 둔다. links는 있던 연결에 더한다.
-    정한 것이 바뀌었으면 고치지 말고 save_note로 새 결정을 '대체:ID'로 잇는다."""
+    정한 것이 바뀌었으면 고치지 말고 save_note로 새 결정을 'replaces:ID'로 잇는다."""
     def run():
         before, (plain, rels) = [t for _, t in store.topics()], split(links)
         known = areas(store._row(id)["project"])
@@ -115,7 +115,7 @@ def search_notes(query: str, project: str = "", area: str = "") -> str:
         found = store.search(query, where, area=area)
         if not found:
             return "결과 없음. 다른 단어로 찾아보세요."
-        near = [f"{line(*r)} ({src}{'의 ' + how if (how := store.relation(src, r[0])) else '에 연결'})"
+        near = [f"{line(*r)} ({src}{': ' + how if (how := store.relation(src, r[0])) else '에 연결'})"
                 for *r, src in store.nearby(found, where)]
         return "\n".join([*(line(*r) for r in found), *(["연결된 노트:", *near] if near else [])])
     return guard(run)

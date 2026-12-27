@@ -52,7 +52,7 @@ def test_all_notes_arrive_and_export_is_the_same(store, data):
     r = transfer.load(store, data)
     assert len(r.new) == 21 and not r.conflicts
     assert by_id(transfer.dump(store)) == by_id(data)
-    assert {n: how for n, _, _, how in store.open("REQ-002")[2] if how} == {"GOAL-001": "이유", "TASK-007": "결과"}
+    assert {n: how for n, _, _, how in store.open("REQ-002")[2] if how} == {"GOAL-001": "reason", "TASK-007": "result"}
     assert store.search("자동 저장")
 
 
@@ -64,7 +64,7 @@ def test_import_twice_changes_nothing(store, data):
 
 
 def test_same_id_but_another_note_gets_a_new_number(store, data):
-    mine = store.save("아이디어", "PC에서 적은 것", "PC 요약", "PC 본문")
+    mine = store.save("idea", "PC에서 적은 것", "PC 요약", "PC 본문")
     pick(data, "HOW-001")["links"] = ["IDEA-001"]
     assert mine == "IDEA-001"
     r = transfer.load(store, data)
@@ -78,7 +78,7 @@ def test_same_id_but_another_note_gets_a_new_number(store, data):
 
 
 def test_renumbered_note_still_receives_changes(store, data):
-    store.save("아이디어", "PC에서 적은 것", "PC 요약", "PC 본문")
+    store.save("idea", "PC에서 적은 것", "PC 요약", "PC 본문")
     transfer.load(store, data)
     r = transfer.load(store, change(data, "IDEA-001", summary="폰에서 고침"))
     assert r.updated == ["IDEA-002"] and store._row("IDEA-002")["summary"] == "폰에서 고침"
@@ -86,7 +86,7 @@ def test_renumbered_note_still_receives_changes(store, data):
 
 
 def test_new_number_does_not_take_a_number_used_in_the_file(store, data):
-    store.save("작업", "PC 작업", "요약", "본문", "PC 프로젝트")
+    store.save("task", "PC 작업", "요약", "본문", "PC 프로젝트")
     r = transfer.load(store, data)
     assert r.renumbered["TASK-001"] == "TASK-010" and "TASK-002" not in r.renumbered
 
@@ -96,13 +96,13 @@ def test_old_file_becomes_decisions_and_keeps_everything(store):
     transfer.load(store, copy.deepcopy(OLD))
     out, old = by_id(transfer.dump(store)), by_id(OLD)
     assert set(out) == set(old)                                               # 번호가 그대로라 연결도 그대로다
-    assert out["REQ-003"]["type"] == out["GOAL-001"]["type"] == "결정" and out["TASK-002"]["type"] == "작업"
+    assert out["REQ-003"]["type"] == out["GOAL-001"]["type"] == "decision" and out["TASK-002"]["type"] == "task"
     req = out["REQ-003"]
-    assert req["quote"] == old["REQ-003"]["quote"] and req["rels"] == {"GOAL-001": "이유"}
+    assert req["quote"] == old["REQ-003"]["quote"] and req["rels"] == {"GOAL-001": "reason"}
     assert req["body"] == f"완료 기준: {old['REQ-003']['doneWhen']}\n\n예전 상태: 진행중"
     done = next(n for n in OLD["notes"] if n["type"] == "작업" and n["evidence"])
     assert f"확인한 것: {done['evidence']}" in out[done["id"]]["body"] and "예전 상태: 완료" in out[done["id"]]["body"]
-    assert out["DEC-001"] == {**{k: old["DEC-001"][k] for k in out["DEC-001"] if k in old["DEC-001"]}, "area": "", "rels": {}}
+    assert out["DEC-001"] == {**{k: old["DEC-001"][k] for k in out["DEC-001"] if k in old["DEC-001"]}, "type": "decision", "area": "", "rels": {}}
     before = files(store)
     r = transfer.load(store, copy.deepcopy(OLD))                             # 예전 파일을 또 가져와도 그대로다
     assert files(store) == before and len(r.same) == 21
@@ -114,14 +114,14 @@ def test_unapproved_requirement_is_not_a_decision(store):
     pick(old, "REQ-002").update(id="CHG-001", type="변경제안", status="", parent="")
     transfer.load(store, old)
     out = by_id(transfer.dump(store))
-    assert out["REQ-001"]["type"] == out["CHG-001"]["type"] == "아이디어" and "예전 상태: 초안" in out["REQ-001"]["body"]
+    assert out["REQ-001"]["type"] == out["CHG-001"]["type"] == "idea" and "예전 상태: 초안" in out["REQ-001"]["body"]
 
 
 # ---------- 담당과 관계 ----------
 def test_same_area_made_on_both_sides_becomes_one(store, data):
-    mine = store.save("작업", "PC 일", "요약", "본문", "통합 기록 저장소", area="화면")
-    store.save("작업", "다른 일", "요약", "본문", "다른 앱", area="서버")
-    base = {**pick(data, "DEC-001"), "type": "담당", "body": "", "quote": "", "links": [], "rels": {}}
+    mine = store.save("task", "PC 일", "요약", "본문", "통합 기록 저장소", area="화면")
+    store.save("task", "다른 일", "요약", "본문", "다른 앱", area="서버")
+    base = {**pick(data, "DEC-001"), "type": "area", "body": "", "quote": "", "links": [], "rels": {}}
     data["notes"] += [{**base, "id": "AREA-001", "title": "화 면", "summary": "화면"}, {**base, "id": "AREA-002", "title": "서버", "summary": "서버"}]
     pick(data, "HOW-001")["area"], pick(data, "HOW-002")["area"] = "AREA-001", "AREA-002"
     transfer.load(store, data)
@@ -134,30 +134,30 @@ def test_same_area_made_on_both_sides_becomes_one(store, data):
 
 
 def test_relations_follow_new_numbers(store, data):
-    store.save("결정", "PC 결정", "요약", "본문")
-    pick(data, "HOW-001").update(links=["IDEA-001", "DEC-001"], rels={"DEC-001": "이유"})
+    store.save("decision", "PC 결정", "요약", "본문")
+    pick(data, "HOW-001").update(links=["IDEA-001", "DEC-001"], rels={"DEC-001": "reason"})
     transfer.load(store, data)
     out = by_id(transfer.dump(store))
-    assert out["HOW-001"]["links"] == ["IDEA-001", "DEC-002"] and out["HOW-001"]["rels"] == {"DEC-002": "이유"}
-    r = transfer.load(store, change(data, "HOW-001", rels={"DEC-001": "대체"}))
+    assert out["HOW-001"]["links"] == ["IDEA-001", "DEC-002"] and out["HOW-001"]["rels"] == {"DEC-002": "reason"}
+    r = transfer.load(store, change(data, "HOW-001", rels={"DEC-001": "replaces"}))
     assert r.updated == ["HOW-001"] and store.newest("DEC-002") == "HOW-001"      # 관계만 바뀌어도 바뀐 것이다
 
 
 def test_order_of_links_does_not_matter(store, data):
-    pick(data, "HOW-001").update(links=["DEC-001", "IDEA-001"], rels={"DEC-001": "이유"})
+    pick(data, "HOW-001").update(links=["DEC-001", "IDEA-001"], rels={"DEC-001": "reason"})
     transfer.load(store, data)
     assert len(transfer.load(store, data).same) == 21
 
 
 def test_same_topic_made_on_both_sides_becomes_one(store, data):
-    mine = store.save("아이디어", "PC 생각", "요약", "본문", topics=["게임", "LLM"])
-    base = {**pick(data, "DEC-001"), "type": "주제", "body": "", "project": "", "links": []}
+    mine = store.save("idea", "PC 생각", "요약", "본문", topics=["게임", "LLM"])
+    base = {**pick(data, "DEC-001"), "type": "topic", "body": "", "project": "", "links": []}
     data["notes"] += [{**base, "id": "TOPIC-001", "title": "llm", "summary": "llm"}, {**base, "id": "TOPIC-002", "title": "요리", "summary": "요리"}]
     pick(data, "IDEA-001")["links"] = ["TOPIC-001", "TOPIC-002"]
     r = transfer.load(store, data)
-    assert sorted(t for (t,) in store.db.execute("select title from notes where type='주제'")) == ["LLM", "게임", "요리"]
+    assert sorted(t for (t,) in store.db.execute("select title from notes where type='topic'")) == ["LLM", "게임", "요리"]
     assert store.topics_of(r.renumbered["IDEA-001"]) == ["LLM", "요리"] and store.topics_of(mine) == ["게임", "LLM"]
-    assert len(list((store.root / "주제").glob("*.md"))) == 3
+    assert len(list((store.root / "Topics").glob("*.md"))) == 3
     before = files(store)
     transfer.load(store, data)
     assert files(store) == before
@@ -217,7 +217,7 @@ def test_two_vaults_keep_exchanging(tmp_path, data):
     """번호가 서로 다른 두 저장소가 번갈아 주고받아도 늘지 않고, 한쪽 수정은 충돌 없이 넘어간다."""
     a, b = Store(tmp_path / "a"), Store(tmp_path / "b")
     transfer.load(a, data)
-    b.save("아이디어", "b의 생각", "b 요약", "b 본문")
+    b.save("idea", "b의 생각", "b 요약", "b 본문")
     for _ in range(2):
         assert not transfer.load(b, transfer.dump(a)).conflicts
         assert not transfer.load(a, transfer.dump(b)).conflicts
@@ -232,7 +232,7 @@ def test_two_vaults_keep_exchanging(tmp_path, data):
 @pytest.mark.parametrize("bad", [
     {"type": "없는 종류"}, {"type": "목표"}, {"id": "DEC-001"}, {"id": "../x"}, {"createdAt": "어제"}, {"title": " "},
     {"links": "REQ-001"}, {"summary": "가" * 121}, {"body": None}, {"parent": "REQ-001"}, {"새 항목": 1}, {"body": "\ud800"},
-    {"rels": {"REQ-001": "몰라"}}, {"rels": {"REQ-001": "이유"}}, {"rels": []}, {"area": "REQ-001"}])
+    {"rels": {"REQ-001": "몰라"}}, {"rels": {"REQ-001": "reason"}}, {"rels": []}, {"area": "REQ-001"}])
 def test_one_bad_note_writes_nothing(store, data, bad):
     pick(data, "GOAL-001").update(bad)
     with pytest.raises(StoreError):
@@ -276,8 +276,8 @@ def test_every_field_survives_awkward_text(store, data):
 
 
 def test_link_to_a_deleted_note_is_dropped_and_told(store, data):
-    pick(data, "HOW-001").update(links=["IDEA-099"], rels={"IDEA-099": "이유"}, area="AREA-099")
-    store_note = store.save("아이디어", "관계없는 PC 노트", "요약", "본문")
+    pick(data, "HOW-001").update(links=["IDEA-099"], rels={"IDEA-099": "reason"}, area="AREA-099")
+    store_note = store.save("idea", "관계없는 PC 노트", "요약", "본문")
     r = transfer.load(store, data)
     assert r.dropped == [("HOW-001", "AREA-099"), ("HOW-001", "IDEA-099")] and store_note == "IDEA-001"
     out = by_id(transfer.dump(store))["HOW-001"]
@@ -285,7 +285,7 @@ def test_link_to_a_deleted_note_is_dropped_and_told(store, data):
 
 
 def test_notes_written_before_full_time_are_read(store, data):
-    nid = store.save("아이디어", "예전 노트", "요약", "본문")
+    nid = store.save("idea", "예전 노트", "요약", "본문")
     path = store.root / store._row(nid)["path"]
     lines = [l for l in path.read_text(encoding="utf-8").splitlines() if not l.startswith(("created", "updated"))]
     path.write_text("\n".join([lines[0], "created: 2026-12-01", *lines[1:]]) + "\n", encoding="utf-8")
@@ -296,10 +296,10 @@ def test_notes_written_before_full_time_are_read(store, data):
 
 
 def test_pc_notes_export_with_their_fields(store):
-    old = store.save("결정", "직접 그리기", "요약", "본문", "앱")
-    nid = store.save("결정", "공공데이터", "요약", "본문", "앱", area="화면", rels={old: "대체"}, quote="그냥 공공데이타 쓰자", topics=["지도"])
+    old = store.save("decision", "직접 그리기", "요약", "본문", "앱")
+    nid = store.save("decision", "공공데이터", "요약", "본문", "앱", area="화면", rels={old: "replaces"}, quote="그냥 공공데이타 쓰자", topics=["지도"])
     n = by_id(transfer.dump(store))[nid]
-    assert (n["quote"], n["area"], n["links"], n["rels"]) == ("그냥 공공데이타 쓰자", "AREA-001", ["TOPIC-001", old], {old: "대체"})
+    assert (n["quote"], n["area"], n["links"], n["rels"]) == ("그냥 공공데이타 쓰자", "AREA-001", ["TOPIC-001", old], {old: "replaces"})
     assert set(n) == transfer.FIELDS and n["createdAt"].endswith("Z")
 
 
@@ -326,7 +326,7 @@ def test_command_line(tmp_path, capsys, data):
 
 def test_requests_travel_but_old_files_never_had_them(tmp_path):
     a, b = Store(tmp_path / "a"), Store(tmp_path / "b")
-    a.save("요청", "크게", "크게 한다", "", "앱", quote="좀 크게해줘")
+    a.save("request", "크게", "크게 한다", "", "앱", quote="좀 크게해줘")
     data = transfer.dump(a)
     transfer.load(b, data)
     assert b.meta("ASK-001")["quote"] == "좀 크게해줘"
@@ -334,3 +334,30 @@ def test_requests_travel_but_old_files_never_had_them(tmp_path):
                                    "createdAt": "2026-12-26T09:00:00.000Z", "updatedAt": "2026-12-26T09:00:00.000Z"}]}
     with pytest.raises(StoreError, match="종류"):
         transfer.check(old)
+
+
+def korean(data):
+    """같은 노트를 한국어 이름으로 적은 파일."""
+    from store import KOREAN
+    back = {en: ko for ko, en in KOREAN.items()}
+    for n in data["notes"]:
+        n["type"], n["rels"] = back[n["type"]], {i: back[k] for i, k in n["rels"].items()}
+    return data
+
+
+def test_file_with_korean_names_is_the_same_notes(store, data):
+    pick(data, "HOW-001").update(links=["DEC-001"], rels={"DEC-001": "reason"})
+    r = transfer.load(store, korean(copy.deepcopy(data)))
+    assert len(r.new) == 21 and by_id(transfer.dump(store)) == by_id(data)
+    before = files(store)
+    assert len(transfer.load(store, data).same) == 21 and files(store) == before
+    changed = korean(change(copy.deepcopy(data), "HOW-001", rels={"DEC-001": "replaces"}))
+    assert transfer.load(store, changed).updated == ["HOW-001"] and store.newest("DEC-001") == "HOW-001"
+
+
+def test_unsorted_project_is_one_in_both_languages(store, data):
+    mine = store.save("record", "PC 산책", "요약", "본문", "Unsorted")
+    data["notes"].append({**pick(data, "PRJ-001"), "id": "PRJ-002", "type": "프로젝트", "title": "미분류", "createdAt": LATER})
+    pick(data, "IDEA-001")["project"] = "PRJ-002"
+    transfer.load(store, data)
+    assert store._row("IDEA-001")["project"] == store._row(mine)["project"] == store.project_id("Unsorted")
