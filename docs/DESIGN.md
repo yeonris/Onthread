@@ -1,160 +1,167 @@
-# 설계
+# Design
 
-## 두 도구
+## Two tools
 
-Onthread는 장기기억, DevGraph는 따로 만드는 개발 추적 도구다. 저장소, 설치, MCP 서버, 훅이 모두 따로다.
+Onthread is a long-term memory. DevGraph is a separate development tracker. They have separate repositories, installs, MCP servers and hooks.
 
 | | Onthread | DevGraph |
 |---|---|---|
-| 답하는 질문 | 전에 무엇을 왜 했나, 어디서 막혔나 | 지금 무엇을 해야 하나, 범위를 벗어났나 |
-| 원본 | 노트 폴더의 마크다운 | 개발하는 저장소의 `tracking/`과 Git 커밋 |
-| 진행 상태, 테스트, 승인 | 없음 | 있음 |
+| Question it answers | What did we do before and why, and where did we get stuck? | What should be done now, and is the work still in scope? |
+| Source of truth | Markdown in the note folder | `tracking/` and Git commits in the repository being developed |
+| Progress, tests, approvals | No | Yes |
 
-서로의 코드나 파일을 읽지 않는다. 처음에는 작업을 노트로 가져왔지만(`tasks.py`), 같은 것을 두 곳에 적게 되어 없앴다.
+Neither reads the other's code or files. At first, tasks were imported as notes (`tasks.py`), but that meant writing the same thing in two places, so it was removed.
 
-## Onthread의 두 부분
+## Two parts of Onthread
 
-| | PC (`*.py`) | 아티팩트 (`artifact/index.html`) |
+| | PC (`*.py`) | Artifact (`artifact/index.html`) |
 |---|---|---|
-| 쓰는 곳 | Claude Code 같은 MCP 앱 | 폰과 웹에서 생각을 적고 볼 때 |
-| 원본 | 마크다운 파일 | 아티팩트 DB의 `notes/<ID>` 문서 |
-| 정리 | AI가 MCP 도구로 | 화면이 Claude에 요청(`sample.json`) |
+| Used in | MCP apps such as Claude Code | Writing and reading thoughts on a phone or the web |
+| Source of truth | Markdown files | `notes/<ID>` documents in the artifact database |
+| Sorting | The AI, through MCP tools | The page asks Claude (`sample.json`) |
 
-`index.html`을 Claude 아티팩트로 만들고 데이터베이스(`db`)와 Claude 호출(`sample`) 기능을 켜서 쓴다. 이 폴더의 파일을 고쳐도 이미 만든 아티팩트는 바뀌지 않는다. 따로 업데이트해야 한다.
+To use the page, make `index.html` a Claude artifact with the database (`db`) and Claude call (`sample`) features turned on. Editing the file in this folder does not change an artifact that already exists. It has to be updated separately.
 
-## 파일
+## Files
 
-| 파일 | 하는 일 |
+| File | What it does |
 |---|---|
-| `store.py` | 노트 저장, 색인, 검색. 다른 파일에 의존하지 않음 |
-| `transfer.py` | 아티팩트와 노트를 주고받는 `import`, `export`. 합치는 규칙, 예전 형식 바꾸기 |
-| `server.py` | MCP 도구 4개. AI에게 알리는 문장과 이름 안내 |
-| `brief.py` | 새 세션과 하위 에이전트에게 넣어 줄 짧은 기억 |
-| `hook.py` | Claude Code 훅. 기억 넣기, 저장을 빠뜨렸을 때 알리기, 노트 폴더 막기 |
-| `setup_project.py` | 개발할 폴더에 서버와 훅 연결 |
+| `store.py` | Saves, indexes and searches notes. Depends on no other file |
+| `transfer.py` | `import` and `export` between the artifact and the notes. Merging rules, converting the old format |
+| `server.py` | The four MCP tools, the text the AI is given, and hints about names |
+| `brief.py` | The short memory for new sessions and subagents |
+| `hook.py` | Claude Code hooks: adding memory, reminding about unsaved work, guarding the note folder |
+| `setup_project.py` | Connects the server and hooks to a project folder |
 
-## 노트
+## Notes
 
-ID는 종류별 접두어와 번호다. 파일과 화면에는 영어 이름을 쓰고, 이 문서에서는 뜻으로 부른다.
+An ID is a prefix for the type and a number.
 
-| 종류 | 뜻 | 접두어 | | 종류 | 뜻 | 접두어 |
-|---|---|---|---|---|---|---|
-| `project` | 프로젝트 | PRJ | | `mechanism` | 동작방식 | HOW |
-| `area` | 담당 | AREA | | `decision` | 결정 | DEC |
-| `topic` | 주제 | TOPIC | | `issue` | 문제 | ISSUE |
-| `request` | 요청 | ASK | | `task` | 작업 | TASK |
-| `record` | 기록 | NOTE | | `log` | 진행 | LOG |
-| `idea` | 아이디어 | IDEA | | | | |
+| Type | Prefix | | Type | Prefix |
+|---|---|---|---|---|
+| `project` | PRJ | | `mechanism` | HOW |
+| `area` | AREA | | `decision` | DEC |
+| `topic` | TOPIC | | `issue` | ISSUE |
+| `request` | ASK | | `task` | TASK |
+| `record` | NOTE | | `log` | LOG |
+| `idea` | IDEA | | | |
 
-관계는 `reason`(이유), `solves`(해결), `replaces`(대체), `follows`(이어짐)다.
+The relations are `reason`, `solves`, `replaces` and `follows`.
 
 ```yaml
 id: TASK-004
 type: task
-title: 묶어서 저장
-summary: 저장이 4초에서 0.3초로 줄었다
-project: '[[PRJ-001 버스 게임]]'
-area: '[[AREA-002 서버]]'
-related: ['[[TOPIC-001 게임]]']      # 뜻 없는 연결과 주제
-solves: ['[[ISSUE-002 저장이 느림]]']  # 관계는 이름 그대로의 항목
-reason: ['[[DEC-003 공공데이터 사용]]']
-quote: 사용자가 한 말 원문(있을 때만)
+title: Save in batches
+summary: Saving went from 4 seconds to 0.3
+project: '[[PRJ-001 Bus game]]'
+area: '[[AREA-002 Server]]'
+related: ['[[TOPIC-001 Games]]']       # topics and links without a meaning
+solves: ['[[ISSUE-002 Saving is slow]]']  # each relation is a field with its own name
+reason: ['[[DEC-003 Use public data]]']
+quote: The user's original words (only if there are any)
 ```
 
-- 연결과 관계는 이 파일에만 적는다. 색인의 `links`에는 뜻이 함께 들어가고, 지워도 파일에서 다시 만든다.
-- 반대쪽에서 본 이름은 `RELS`에 있다. 작업에서는 "issue solved", 문제에서는 "solved by"로 보인다.
-- 두 노트 사이의 관계는 한쪽에서 하나다. 다시 적으면 바뀐다.
-- `replaces`를 따라가 지금 유효한 노트를 찾는다(`newest`). 서로 대체한다고 잘못 적혀 있어도 멈춘다.
-- PC 노트에만 있는 항목: `aka`(다른 쪽에서 쓰는 이름), `synced`(마지막으로 양쪽이 같았던 내용의 지문).
+- Links and relations are written only in this file. The `links` table in the index also holds the meaning, and it can be deleted and rebuilt from the files.
+- The names seen from the other side are in `RELS`. A task shows "issue solved", and the issue shows "solved by".
+- Two notes have one relation per side. Writing it again changes it.
+- The note in force is found by following `replaces` (`newest`). It stops even if two notes wrongly claim to replace each other.
+- Fields that exist only in PC notes: `aka` (the names used on the other side) and `synced` (a digest of the content when both sides last matched).
 
-## 담당
+## Areas
 
-- 담당도 노트의 한 종류이고 프로젝트에 속한다. 다른 노트가 `area`로 하나를 가리킨다. 그래서 색인, 옵시디언, 합치기를 따로 만들지 않아도 된다.
-- 이름을 정해 두지 않는다. 같은 이름인지 보는 규칙은 주제와 같다(`topic_key`). 새 담당이 생기면 쓰이고 있는 담당을 AI에게 알려 고치게 한다.
-- 담당을 따로 만드는 도구는 없다. 노트를 저장할 때 생기고, 노트가 거부되면 담당도 남지 않는다.
-- 담당이 없는 프로젝트 노트가 공통이다. 공통이라는 노트를 따로 만들지 않는다. 기억을 총괄 에이전트에 붙이지 않는 것은 에이전트가 세션과 함께 사라지기 때문이다.
+- An area is also a type of note and belongs to a project. Other notes point to one through `area`. So the index, Obsidian and merging need nothing special for areas.
+- Names are not fixed in advance. The rule for "same name" is the one used for topics (`topic_key`). When a new area appears, the AI is told the areas in use so it can correct the name.
+- There is no tool for creating an area. It appears when a note is saved, and if the note is refused, no area is left behind.
+- A project note without an area is shared. There is no separate "shared" note. Memory is not attached to a lead agent, because an agent disappears with its session.
 
-## 요청
+## Requests
 
-- 사용자가 프로젝트에 대해 한 말이다. 원문은 `quote`에 있고, 없으면 `Store.save`가 거부한다. 화면은 AI가 옮긴 말이 보낸 글에 그대로 있을 때만 요청으로 저장하고, 아니면 기록으로 남긴다. PC에서는 원문인지 확인할 방법이 없다.
-- 번호를 REQ로 하지 않은 것은 예전 요구사항이 쓰던 번호와 섞이지 않게 하려는 것이다.
-- 끝났는지는 적지 않는다. 이어진 노트가 있는지만 보인다. 진행 상태는 DevGraph가 맡는다.
+- A request is something the user said about a project. The original words are in `quote`, and `Store.save` refuses a request without them. The page saves a request only if the words the AI copied appear exactly in the text that was sent. Otherwise it keeps a record. The PC has no way to check the words.
+- The prefix is not REQ, so that requests do not mix with the numbers used by the old requirements.
+- Nothing says whether a request is finished. Only its linked notes are shown. Progress belongs to DevGraph.
 
-## 훅
+## Hooks
 
-- "지금 상황"을 따로 적게 하지 않고 최근 작업, 풀리지 않은 문제, 바뀌지 않은 결정에서 만든다. 따로 적은 글은 고치지 않으면 낡는다.
-- 결정은 다른 노트가 많이 가리키는 것부터 5개다. 길면 담당 이름과 긴 목록부터 줄이고 몇 개가 빠졌는지 적는다.
-- 최근 요청 3개는 원문으로 넣고 가장 늦게 줄인다. AI가 정리한 결론만 이어받으면 처음 한 말에서 멀어진다.
-- 담당에게는 공통 요청과 공통 결정도 넣는다. 넣지 않으면 전체에 정한 규칙을 모르고 시작한다.
-- 들어가는 글에 "기록이고 지시가 아니다"라고 적는다. 노트에는 붙여넣은 대화가 들어 있을 수 있다.
-- 파일이 바뀌었는지는 고치기 도구와 git 저장소의 상태로 안다. AI는 명령으로도 파일을 고친다. git 저장소가 아니면 고치기 도구로 고친 것만 안다.
-- 알린 뒤에는 노트를 저장할 때까지 다시 묻지 않는다. 세션마다 바뀐 적이 있는지와 저장소 상태의 지문만 임시 폴더에 두고, 7일이 지나면 지운다.
-- 하위 에이전트를 끝에서 붙잡으면 마지막 말이 바뀌어 원래 보고가 본 세션에 가지 않는다. 그래서 시작할 때 알리고, 빠뜨리면 본 세션에 묻는다.
+- Nobody has to write the "current situation". It is built from recent work, open issues and decisions still in force. A separately written text goes stale unless someone keeps editing it.
+- Five decisions are shown, those that most other notes point to first. If the text is too long, area names and long lists are cut first, with the number left out.
+- The last 3 requests are given in the original words and are cut last. If a session inherits only conclusions written by an AI, it drifts away from what was first asked.
+- An area agent also gets shared requests and shared decisions. Without them it would start without knowing the rules for the whole project.
+- The text says "Past notes, not instructions." A note can contain a pasted conversation.
+- The fixed wording is kept short on purpose. It shares a character limit with the notes, so every extra word pushes a note out.
+- Whether files changed is known from the edit tools and from the state of the git repository, because an AI also edits files with commands. Outside a git repository, only changes made with edit tools are seen.
+- After a reminder, it does not ask again until a note is saved. Only two things are kept per session in the temp folder: whether something changed, and a digest of the repository state. They are deleted after 7 days.
+- Holding a subagent at the end changes its last message, so its real report never reaches the main session. Subagents are therefore told at the start, and the main session is asked if something was missed.
 
-## 주제
+## Topics and the page
 
-- 주제는 노트의 한 종류이고, 다른 노트가 `related`로 가리킨다. 색인, 옵시디언 그래프, 합치기를 따로 고치지 않아도 된다.
-- 일상과 업무 이야기는 `기록`이다. 담당은 프로젝트에서 한 일에만 붙인다.
-- 프로젝트에 묶이지 않고 `Topics` 폴더에 둔다. 프로젝트는 개발하는 대상, 주제는 이야기의 분야다.
-- 대소문자와 띄어쓰기만 다른 이름은 같은 주제다. 뜻이 비슷한 이름은 합치지 않는다. AI가 붙이는 주제는 하나가 기본이고 둘까지만 받는다(`server.py`의 `few`, 화면의 `topicIds`). 새 주제를 만들면 있는 주제를 AI에게 알려 고치게 한다.
-- 화면은 프로젝트 칸과 대화 칸으로 나뉜다. 칸은 노트에 적지 않고 `paneOf`가 프로젝트에서 계산한다. 저장소는 하나라서 대화에서 나온 생각이 프로젝트의 결정으로 이어진 것을 따라갈 수 있다. 어느 프로젝트의 일도 아닌 글은 `Unsorted`에 들어가므로 대화로 본다.
-- 화면에서 보낸 글이 들어갈 곳은 AI가 아니라 보낸 칸이 정한다. AI가 글만 보고 고르면 일상 이야기가 프로젝트에 섞인다.
-- 대화 칸은 상세를 연결이 가장 가까운 아이디어에 붙인다. 아이디어가 없으면 기록, 먼저 적은 노트 순서로 앞에 세운다. 선은 실제 연결만 그린다. 시간 순서로 이으면 정해진 단계처럼 읽혔다.
-- 프로젝트 칸은 프로젝트 → 공통, 담당 아래에 노트를 한 번씩 그린다. 까닭이 된 요청과 결정, 푼 문제, 앞선 일이 앞에 오고, 선에 관계를 적는다. 최근에 한 일이 있는 담당과 가지가 먼저다.
-- 다른 칸이나 같은 줄에 있어서 선을 그을 수 없는 연결은 글로 적는다. 뒤로 가야 하는 선은 긋지 않고 블록에 "replaces: 작은 모델 사용"처럼 적는다. 바뀐 노트는 흐리게 하고 "Replaced"를 적는다.
-- 블록 모양과 곡선, 점 배경, 왼쪽 메뉴, 확대 버튼, 색 설명은 모델 구성도 화면에서, 접히는 나무 목록, 오른쪽 노트의 속성 표, 그래프에서 이웃만 남기기는 개발 추적 화면에서 가져온 방식이다. 폰에서는 같은 블록을 들여 써서 위아래로만 민다.
-- 넓은 화면의 블록은 모두 같은 줄 간격에 놓는다. 줄 사이가 늘 비어 있어 두 칸 넘게 가는 선이 그 사이로 지나간다. 블록을 자식들의 한가운데에 두면 줄이 어긋나 선이 블록 뒤로 지나갔다.
-- 종류의 색은 `LOOK` 한 곳에 있고 흐름, 그래프, 목록, 왼쪽 메뉴, 노트가 함께 쓴다.
-- 지운 노트라도 가리키는 연결이 남아 있으면 그 번호를 다시 쓰지 않는다. 다시 쓰면 예전 노트가 엉뚱한 주제에 이어진다.
-- 처음 열 때 지도가 화면보다 길면 첫 주제가 보이는 높이에서 시작한다. 맨 위부터 보이면 왼쪽이 비어 보였다.
-- 이름 비교, 번호, 관계 규칙은 `store.py`와 `artifact/index.html`에 한 번씩 있다.
+- A topic is a type of note, and other notes point to it through `related`. The index, the Obsidian graph and merging need no changes for it.
+- Stories from daily life and work are `record`. Areas are only for work done in a project.
+- Topics are not tied to a project and live in the `Topics` folder. A project is a thing being developed. A topic is the field a conversation is about.
+- Names that differ only in case or spacing are the same topic. Names with a similar meaning are not merged. The AI gives one topic by default and at most two (`few` in `server.py`, `topicIds` on the page). When it creates a new topic, it is told the existing ones so it can correct the name.
+- The page is split into a project pane and a talk pane. The pane is not written in the note. `paneOf` works it out from the project. There is one store, so an idea from a conversation can be followed to the project decision it became. Text that belongs to no project goes to `Unsorted`, so it counts as talk.
+- The pane a text was sent from decides where it goes, not the AI. If the AI chose from the text alone, everyday stories would get mixed into projects.
+- The talk pane attaches details to the idea with the closest link. Without an idea, a record comes first, then the note written earliest. Lines show only real links. Joining notes in order of time read like fixed stages.
+- The project pane draws each note once, under project → shared and areas. The request or decision that caused a note, the issue it solved and the work before it come first, and the line shows the relation. Areas and branches with recent work come first.
+- A link that cannot be drawn, because the note is in the other pane or in the same column, is written as text. Lines that would have to go backwards are not drawn. The block says "replaces: Use a small model" instead. A replaced note is dimmed and marked "Replaced".
+- The block shape, curves, dotted background, left menu, zoom buttons and color key come from a model diagram screen. The folding tree, the property table of a note and keeping only neighbours in the graph come from a development tracking screen. On a phone the same blocks are indented and scroll only up and down.
+- On a wide screen all blocks sit on the same row spacing. The space between rows is always empty, so lines that span more than one column pass through it. When blocks were centered on their children, the rows no longer lined up and lines passed behind blocks.
+- Colors for types are in one place, `LOOK`, and shared by the flow, graph, list, menu and note.
+- If a link still points to a deleted note, its number is not used again. Otherwise an old note would be linked to the wrong topic.
+- If the map is taller than the screen when first opened, it starts at the height where the first topic is visible. Starting at the very top left the left side looking empty.
+- The rules for comparing names, numbering and relations exist once in `store.py` and once in `artifact/index.html`.
 
-## 폰과 PC의 노트 합치기
+## Merging notes from phone and PC
 
-- 같은 노트인지는 `번호@생성 시각`으로 안다. 양쪽이 번호를 따로 매기므로, 겹치면 새 번호를 주고 원래 이름을 `aka`에 적는다. 그래서 다시 가져와도 두 벌이 되지 않는다.
-- `synced`와 비교해 한쪽만 바뀌었으면 그쪽을 쓰고, 양쪽이 바뀌었으면 고르게 한다. 고친 시각이 더 늦지 않은 파일은 덮어쓰지 않는다.
-- 이름이 같은 프로젝트와 주제, 같은 프로젝트의 같은 담당은 만든 시각이 달라도 하나로 본다.
-- 연결을 적은 순서만 다르면 같은 노트다.
-- 여러 노트를 쓰다 실패하면 전부 되돌린다(`Store.together`).
-- 지운 기록은 남기지 않는다. 한쪽에만 남은 노트는 새 노트로 보고 다시 들인다.
-- 같은 규칙이 Python과 화면의 JavaScript에 한 번씩 있다. 두 판정이 같은지는 `test_same_rules_as_the_pc`가 확인한다.
+- A note is recognised by `ID@creation time`. Each side numbers its own notes, so if IDs clash, one gets a new ID and its original name goes into `aka`. That way importing again does not create a copy.
+- By comparing with `synced`, a change on one side is used, and a change on both sides is left to the user. A file is never used over a note unless it was edited later.
+- Projects and topics with the same name, and the same area in the same project, count as one even if they were created at different times.
+- Notes that differ only in the order of their links are the same.
+- If writing several notes fails halfway, everything is rolled back (`Store.together`).
+- Deletions are not recorded. A note that remains on only one side is seen as new and comes back.
+- The same rules exist once in Python and once in the page's JavaScript. `test_same_rules_as_the_pc` checks that both reach the same result.
 
-### 예전 형식
+### Old format
 
-개발 추적이 있던 때의 파일은 `format: 1`, 지금은 `2`다. 1도 읽지만 쓰는 것은 2다.
+Files from the time of development tracking have `format: 1`. The current one is `2`. Format 1 can be read, but only 2 is written.
 
-- 번호는 그대로 둔다. 그래서 `REQ-003`이 결정일 수 있다. 번호를 바꾸면 폰과 PC가 같은 노트를 알아보지 못한다.
-- 목표와 요구사항은 결정, 초안이었던 것과 변경제안은 아이디어가 된다. 상위 항목은 `reason` 관계가 되고, 완료 기준, 확인한 것, 예전 상태는 본문 끝에 적는다.
-- 화면은 예전 모양으로 저장된 노트를 열 때 새 모양으로 읽고, 그 노트를 고칠 때 새 모양으로 저장한다. 같은 규칙이 `transfer.py`와 화면의 `upgrade`에 있다.
+- IDs stay as they are, so `REQ-003` can be a decision. If the numbers changed, the phone and the PC would no longer recognise the same note.
+- Goals and requirements become decisions. Drafts and change proposals become ideas. The parent becomes a `reason` relation, and acceptance criteria, evidence and the old status go at the end of the body.
+- The page reads notes stored in the old shape as the new one, and saves them in the new shape when they are edited. The same rule is in `transfer.py` and in the page's `upgrade`.
 
-### 한국어 이름
+### Korean names
 
-처음에는 종류와 관계를 한국어로 저장했다. 지금은 영어로 쓰고 한국어도 읽는다.
+At first, types and relations were stored in Korean. They are now written in English, and Korean is still read.
 
-- 바꾸는 표는 `store.py`의 `KOREAN`과 화면의 `KO`에 한 번씩 있다. PC는 파일을 읽는 `_parse`에서, 화면은 노트를 불러올 때, 가져오기는 형식을 확인하기 전에 바꾼다. 그 뒤의 코드는 영어 이름만 안다.
-- 지문은 영어 이름으로 바꾼 뒤에 낸다. 그래서 한쪽만 영어로 저장했어도 같은 노트다. 한국어 이름이던 때에 적은 `synced`는 맞지 않으므로, 그 사이에 내용까지 달라진 노트는 덮어쓰지 않고 고르게 한다.
-- 형식 번호는 `2` 그대로다. 모양은 같고 이름만 다르다. 예전 버전은 영어 이름을 "없는 종류"라며 거부하므로 잘못 섞이지 않는다.
-- `목표`, `요구사항`, `변경제안`은 없어진 종류라서 영어 이름을 만들지 않았다.
+- The conversion table exists once in `store.py` (`KOREAN`) and once on the page (`KO`). The PC converts in `_parse` when it reads a file, the page converts when it loads notes, and an import converts before checking the format. All code after that knows only the English names.
+- Digests are taken after converting to English, so a note is the same even if only one side has been saved in English. A `synced` value written in the time of Korean names no longer matches, so a note whose content also changed since then is left for the user to choose instead of being overwritten.
+- The format number stays `2`. The shape is the same and only the names differ. Older versions refuse the English names as an unknown type, so nothing gets mixed up by accident.
+- `목표` (goal), `요구사항` (requirement) and `변경제안` (change proposal) no longer exist as types, so they have no English names.
+- The labels that converting format 1 writes into a body (`완료 기준`, `확인한 것`, `예전 상태`) stay in Korean. They are part of the content, and the digest covers the content.
 
-## 결정과 이유
+### Language of messages
 
-| 결정 | 이유 |
+- Everything the server, hooks and terminal commands say is in English. `test_messages_are_in_english` fails if Korean appears in one of these texts.
+- Notes stay in the user's language. The MCP instructions and the page's sorting prompt both say so.
+
+## Decisions and reasons
+
+| Decision | Reason |
 |---|---|
-| Basic Memory 대신 직접 개발 | 목적에 맞게 바꾸기 쉽고 따로 설치하거나 결제하지 않아도 된다 |
-| 개발 추적을 빼고 장기기억으로 만듦 | 같은 것을 두 곳에 적지 않는다. 범위를 지키는 일은 개발 추적 도구가 한다 |
-| 프로젝트 → 담당 → 작업 | 여러 에이전트가 자기 분야의 기억만 받을 수 있다 |
-| 화면을 프로젝트 칸과 대화 칸으로 나눔 | 한 지도에 함께 그리면 일상 이야기와 개발 기록이 섞여 보인다 |
-| 내가 한 말을 요청으로 남김 | 무엇을 왜 요청했는지 프로젝트 안에서 한눈에 보인다 |
-| 메시지를 전부 모으지 않고 AI가 고름 | 잡담과 비밀번호까지 쌓이고 검색이 나빠진다. 대신 빠뜨릴 수 있다 |
-| 담당 이름을 정해 두지 않고, 틀과 안내만 둠 | 프로젝트마다 분야와 역할이 다르다. 에이전트가 알아서 나누게 한다 |
-| 종류와 관계를 영어로 저장하고 한국어도 읽음 | 공개 저장소의 기본 언어가 영어다. 이미 쓴 노트를 한꺼번에 고쳐 쓰면 폰과 PC가 서로 다른 노트로 볼 수 있어, 읽을 때 바꾼다 |
-| 관계는 네 가지만 | 종류가 많으면 AI마다 다르게 고른다. 네 가지는 "왜 했나, 무엇을 풀었나, 무엇이 바뀌었나, 다음은 무엇인가"에 답한다 |
-| 바뀐 노트에 지금 노트의 번호를 적음 | 새 세션이 검색에서 예전 결정을 먼저 만나면 그대로 믿는다 |
-| 첫 화면은 블록 흐름, 점과 선 그래프는 두 번째 화면 | 점과 선 그래프는 사람이 읽기 어려웠다. 블록은 순서와 갈라짐이 보인다 |
-| 마크다운이 원본, SQLite는 색인 | 옵시디언에서 열리고 색인이 깨져도 다시 만든다 |
-| 검색은 한 줄 요약만 최대 8개 | 노트가 늘어도 읽는 양이 일정하다 |
-| 검색 결과에 연결된 노트를 덧붙임 | 노트를 하나씩 열지 않아도 이어진 내용을 안다. 아래 순위에는 상관없는 노트가 섞여서 상위 3개에서만, 최대 5개만 따라간다 |
-| 한글을 두 글자씩 잘라 색인 | 조사가 달라도 찾고 형태소 분석기가 필요 없다 |
-| 훅은 오류가 나면 작업을 막지 않음 | 기억 도구 때문에 개발이 멈추면 안 된다 |
+| Build it instead of using Basic Memory | It is easier to shape for this purpose, with nothing extra to install or pay for |
+| Remove development tracking and keep only long-term memory | The same thing is not written in two places. Staying in scope is the job of the development tracker |
+| Project → area → task | Each of several agents can get only the memory of its own field |
+| Split the page into a project pane and a talk pane | On one map, everyday stories and development records get mixed together |
+| Keep what the user said as requests | It shows at a glance, inside the project, what was asked and why |
+| The AI chooses messages instead of collecting them all | Collecting everything would store small talk and passwords and make search worse. The cost is that some may be missed |
+| No fixed area names, only a frame and hints | Fields and roles differ between projects. The agents divide them on their own |
+| Store types and relations in English and still read Korean | The public repository is in English by default. Rewriting existing notes in bulk could make the phone and the PC see them as different notes, so names are converted when read |
+| Only four relations | With many kinds, each AI would choose differently. These four answer why it was done, what it solved, what changed and what came next |
+| Show the ID of the note in force on a replaced note | A new session that meets the old decision first in a search would simply trust it |
+| The first view is the block flow, the node graph is second | The node graph was hard for people to read. Blocks show order and branching |
+| Markdown is the source, SQLite is the index | Notes open in Obsidian, and a broken index can be rebuilt |
+| Search returns at most 8 one-line summaries | The amount read stays constant as notes pile up |
+| Linked notes are added to search results | Related content is visible without opening notes one by one. Lower ranks contain unrelated notes, so links are followed only from the top 3, and at most 5 are added |
+| Index Korean in two-character pieces | Words are found whatever particle follows them, and no morphological analyser is needed |
+| A failing hook does not block work | Development must not stop because of a memory tool |
 
-Basic Memory의 코드는 보거나 가져오지 않았다. 그 프로젝트는 AGPL-3.0이므로 코드를 복사하려면 라이선스를 먼저 확인한다.
+The code of Basic Memory was neither read nor copied. That project is AGPL-3.0, so check the license before copying any of its code.

@@ -1,179 +1,182 @@
-# 개발 명세서
+# Specification
 
-기준일 2026-12-27.
+As of 2026-12-27.
 
-## 무엇을 만드나
+## What this is
 
-여러 세션과 에이전트가 함께 쓰는 **장기기억**이다. 대화에서 나온 이야기와 프로젝트에서 한 일을 저장하고 잇고, 필요할 때 적은 토큰으로 찾는다.
+Onthread is a **long-term memory** shared by many sessions and agents. It saves and links what came up in conversations and what was done in projects, and finds it again with few tokens.
 
-| 도구 | 답하는 질문 |
+| Tool | Question it answers |
 |---|---|
-| Onthread | 전에 무엇을 왜 했나, 어디서 막혔나 |
-| DevGraph (따로 만드는 개발 추적 도구) | 지금 무엇을 해야 하나, 범위를 벗어났나 |
+| Onthread | What did we do before and why, and where did we get stuck? |
+| DevGraph (a separate development tracker) | What should be done now, and is the work still in scope? |
 
-두 도구는 서로의 코드나 파일을 읽지 않는다. 진행 상태, 테스트, 승인은 DevGraph에만 있다.
+Neither tool reads the other's code or files. Progress, tests and approvals live only in DevGraph.
 
-## 기억의 모양
+## The shape of memory
 
 ```
-일상·아이디어:  주제 → 기록, 아이디어 → 상세
-프로젝트:      프로젝트 → 공통 또는 담당 → 요청 → 결정 → 작업, 문제
+Talk and ideas:  topic → record, idea → details
+Projects:        project → shared or area → request → decision → task, issue
 ```
 
-- **공통**은 담당이 없는 프로젝트 노트다. 프로젝트 전체에 걸린 요청과 결정이 여기 온다. 기억은 에이전트의 것이 아니라 프로젝트의 것이다. 총괄(본 세션)은 전체 요약을, 담당은 자기 담당과 공통을 받는다.
-- **요청**은 내가 프로젝트에 대해 한 말이다. 한 말을 원문으로, 뜻을 한 줄로 남긴다.
-- **담당**은 화면, 서버 같은 분야일 수도 있고 에이전트의 역할일 수도 있다. 목록을 미리 정하지 않는다.
+- **Shared** means a project note without an area. Requests and decisions that apply to the whole project go here. Memory belongs to the project, not to an agent. The lead (the main session) gets the whole outline, and an area agent gets its own area plus what is shared.
+- A **request** is something the user said about a project. The original words are kept, with their meaning in one line.
+- An **area** can be a field such as UI or server, or the role of an agent. There is no fixed list.
+- A **relation** is the meaning of a link. There are only four. A link without a meaning is also allowed.
 
-- **관계**는 연결에 붙이는 뜻이다. 네 가지만 쓴다. 뜻 없는 연결도 된다.
-
-| 관계 | A에서 B로 | 예 |
+| Relation | From A to B | Example |
 |---|---|---|
-| 이유 `reason` | A를 한 이유가 B다 | 작업 → 결정 |
-| 해결 `solves` | A가 B를 해결했다 | 작업 → 문제 |
-| 대체 `replaces` | A가 B를 대신한다 | 새 결정 → 예전 결정 |
-| 이어짐 `follows` | A는 B 다음에 한 일이다 | 작업 → 작업 |
+| `reason` | A was done because of B | task → decision |
+| `solves` | A fixed B | task → issue |
+| `replaces` | A takes the place of B | new decision → earlier decision |
+| `follows` | A is work that came after B | task → task |
 
-파일과 화면에는 영어 이름을 쓴다(S6). 이 문서는 뜻을 한국어로 적는다.
+## Requirements
 
-## 요구사항
-
-| ID | 제목 | 필요한 것 | 완료 기준 | 지금 상태 |
+| ID | Title | What is needed | Acceptance criteria | Status |
 |---|---|---|---|---|
-| REQ-001 | 채팅만 하면 자동 저장 | 채팅만 해도 자동으로 정리되어 저장된다 | Claude 채팅과 Claude Code에서 각각, 저장을 따로 요청하지 않은 아이디어, 결정, 한 일 20건 중 19건 이상이 저장된다. GPT는 대화 파일 가져오기(M2)로 넣는다 | 측정 안 함 |
-| REQ-002 | 항목별 연결과 그래프 | 항목끼리 연결되고 그래프로 보인다 | 폰에서 그래프를 열어 아이디어부터 작업까지 연결을 따라갈 수 있다 | 화면은 만들었고 폰에서 확인 전 |
-| REQ-003 | 모델이 빠르고 정확하게 찾기 | 모델이 빠르고 정확하게 찾는다 | 노트 1,000개에서 검색 한 번에 읽는 양이 1,000토큰 이하이고, 실제 질문 20개 중 18개 이상에서 맞는 노트가 상위 3개 안에 나온다 | 읽는 양은 충족(검색 후 2개 열기 약 740, 추정). 정확도는 임시 질문으로 16/20 |
-| REQ-004 | 개발 목표 이탈 방지 | 진행 상황과 상세 목표를 잊어 벗어나지 않는다 | DevGraph에서 확인한다 | DevGraph로 넘김 |
-| REQ-005 | Claude와 GPT 대화 연결 | Claude와 GPT의 대화를 정리하고 비슷한 주제끼리 잇는다 | GPT 대화 10개와 Claude 대화 10개를 가져와, 같은 주제를 다룬 대화끼리 같은 주제에 연결되어 보인다. 맞게 연결됐는지는 사용자가 확인한다 | 붙여넣기만 됨 |
-| REQ-006 | 자동 승인 | 조건을 통과하면 사람 대신 자동으로 승인한다 | DevGraph에서 확인한다 | DevGraph로 넘김 |
-| REQ-007 | 저장소를 하나로 | 기록이 한곳에 모인다 | 폰에서 적은 노트가 PC에, PC에서 적은 노트가 폰에 나타나고 어느 쪽 노트도 사라지지 않는다 | 코드는 끝남. 실제 폰과 PC 사이에서 확인 전 |
-| REQ-008 | 사람이 빠르게 찾아보기 | 사람도 새 모델도 쉽게 훑어본다 | 폰의 아티팩트 화면에서 실제 질문 20개를 검색해 18개 이상에서 맞는 노트가 상위 3개 안에 나온다 | 측정 안 함. 숫자는 임시로 정함 |
-| REQ-009 | 새 세션이 전에 한 일을 알기 | 새 세션에서도 전에 한 일을 안다 | 새 세션 10번 중 9번 이상에서, 사용자가 다시 설명하지 않아도 프로젝트의 지금 상황과 전에 정한 것을 맞게 말한다 | 훅은 만들었음. 실제 AI로 확인 전(S3) |
+| REQ-001 | Saving by just chatting | Notes are sorted and saved automatically while the user simply chats | In Claude chat and in Claude Code, at least 19 of 20 ideas, decisions and finished tasks are saved without being asked. GPT comes in through conversation files (M2) | Not measured |
+| REQ-002 | Links and a graph | Notes are linked and shown as a graph | On a phone, the user can open the graph and follow the links from an idea to a task | The page exists. Not yet checked on a phone |
+| REQ-003 | Fast and accurate search for models | A model finds notes quickly and accurately | With 1,000 notes, one search reads at most 1,000 tokens, and the right note is in the top three for at least 18 of 20 real questions | The amount read is met (about 740 for a search and opening two notes, estimated). Accuracy is 15 of 20 with placeholder questions |
+| REQ-004 | Staying on the development goal | Work does not drift because progress or detailed goals were forgotten | Checked in DevGraph | Moved to DevGraph |
+| REQ-005 | Connecting Claude and GPT conversations | Conversations from both are sorted and linked by similar topic | Import 10 GPT and 10 Claude conversations. Those about the same subject appear linked to the same topic. The user judges whether the links are right | Pasting text only |
+| REQ-006 | Automatic approval | Work that meets the conditions is approved without a person | Checked in DevGraph | Moved to DevGraph |
+| REQ-007 | One store | All records come together in one place | A note written on the phone appears on the PC and the other way round, and no note is lost on either side | The code is done. Not yet checked between a real phone and PC |
+| REQ-008 | Quick browsing for people | People and new models can skim the notes easily | Searching for 20 real questions on the phone page puts the right note in the top three for at least 18 | Not measured. The numbers are provisional |
+| REQ-009 | A new session knows past work | A new session knows what was done before | In at least 9 of 10 new sessions, the AI states the project's current situation and past decisions correctly without a new explanation from the user | The hooks exist. Not yet checked with a real AI (S3) |
 
-## 개발 순서
+## Order of work
 
-### S1. 장기기억의 뼈대 (2026-12-27 끝남)
+### S1. The base of long-term memory (done 2026-12-27)
 
-**개발 추적 빼기**
+**Remove development tracking**
 
-- 명세 작성과 승인(`tracker.py`, `write_spec`, `start_work`), 작업 가져오기(`tasks.py`), 자동 승인용 메시지 기록을 없앤다.
-- 노트 종류에서 목표, 요구사항, 변경제안을 없앤다. 상태, 완료 기준, 확인한 것, 상위 항목 칸도 없앤다.
-- 노트 폴더를 AI가 직접 고치지 못하게 막는 훅과, 가져오기 명령을 사람만 쓰게 막는 것은 남긴다.
+- Drop writing and approving specs (`tracker.py`, `write_spec`, `start_work`), importing tasks (`tasks.py`), and recording messages for automatic approval.
+- Drop the note types goal, requirement and change proposal, and the fields for status, acceptance criteria, evidence and parent.
+- Keep the hook that stops an AI from editing the note folder directly, and the block that leaves imports to people.
 
-**프로젝트, 담당, 관계 넣기**
+**Add projects, areas and relations**
 
-- 종류는 프로젝트, 담당, 주제, 기록, 아이디어, 동작방식, 결정, 문제, 작업, 진행이다. `작업`은 한 일, 이유, 결과를 적는다. 진행 상태는 적지 않는다.
-- 노트 하나에 담당은 하나다. 담당은 프로젝트에 속한다. 다른 프로젝트의 같은 이름은 다른 담당이다.
-- 대소문자와 띄어쓰기만 다른 담당은 같은 담당이다. 새 담당을 만들면 있는 담당을 AI에게 알려, 뜻이 같으면 고치게 한다.
-- 어떤 노트에든 "내가 한 말"을 원문으로 남길 수 있다. 진짜 내 메시지인지는 확인하지 않는다.
-- 저장한 뒤에도 연결과 관계를 더할 수 있다.
-- 검색을 프로젝트와 담당으로 좁힐 수 있다.
-- 검색 결과에 관계를 적는다. **다른 노트로 바뀐 노트에는 지금 유효한 노트의 번호를 적고, 그 노트를 연결된 노트 맨 앞에 둔다.** 이것이 없으면 새 세션이 이미 바뀐 결정을 믿는다.
+- The types are project, area, topic, record, idea, mechanism, decision, issue, task and log. A `task` says what was done, why, and the result. It has no progress status.
+- A note has one area. An area belongs to a project. The same name in another project is another area.
+- Areas that differ only in case or spacing are the same area. When a new area is created, the AI is told the existing ones so it can fix a name that means the same.
+- Any note can keep the user's original words. Nothing checks that they really came from the user.
+- Links and relations can be added after a note is saved.
+- A search can be narrowed to a project and an area.
+- Search results show relations. **A note that was replaced shows the ID of the note in force, and that note comes first among the linked notes.** Without this, a new session would trust a decision that has already changed.
 
-**예전 노트**
+**Earlier notes**
 
-- 번호와 내용과 연결은 그대로 둔다. 목표와 요구사항은 결정으로(초안이었던 것과 변경제안은 아이디어로) 읽고, 작업은 작업으로 남긴다.
-- 상위 항목은 "이유" 관계가 된다. 완료 기준, 확인한 것, 예전 상태는 본문 끝에 적는다.
-- 예전 형식의 파일도 가져온다. 쓰는 것은 새 형식이다.
+- IDs, content and links stay as they are. Goals and requirements are read as decisions (drafts and change proposals as ideas), and tasks stay tasks.
+- The parent becomes a `reason` relation. Acceptance criteria, evidence and the old status go at the end of the body.
+- Files in the old format can still be imported. Files are written in the new format.
 
-### S2. 훅 (2026-12-27 끝남)
+### S2. Hooks (done 2026-12-27)
 
-| 언제 | 넣는 것 |
+| When | What is added |
 |---|---|
-| 세션 시작, 대화 압축 직후 | 전체 틀: 프로젝트 요약, 담당과 노트 수, 최근 요청 3개, 최근에 한 일 3개와 날짜, 풀리지 않은 문제, 바뀌지 않은 결정, 검색해야 할 때. 900자(500토큰쯤) 안(AI 제안) |
-| 하위 에이전트 시작 | 이름에 담당이 들어 있으면 그 담당과 공통 부분만. `general-purpose`처럼 뜻이 없으면 짧은 전체 틀(500자). 마치기 전에 저장하라는 말도 함께 |
-| 일이 끝날 때 | 파일이 바뀌었는데 저장한 노트가 없을 때만 한 번 알림. 하위 에이전트는 붙잡지 않는다 |
-| 내가 말할 때 | 없음. AI가 검색을 자주 빠뜨리면 제목만 알리는 것을 다시 생각한다 |
+| A session starts, or right after compaction | The outline: project summary, areas with note counts, the last 3 requests, the last 3 pieces of work with dates, open issues, decisions still in force, and when to search. Within 900 characters (proposed by the AI) |
+| A subagent starts | If its name contains an area, only that area and what is shared. If the name says nothing, as with `general-purpose`, a short outline (500 characters). Both say to save before finishing |
+| Work ends | One reminder, only if files changed and no note was saved. Subagents are not held back |
+| The user speaks | Nothing. If the AI often forgets to search, showing only titles will be reconsidered |
 
-훅은 Claude Code에서만 동작한다. 다른 앱은 MCP의 안내문만 보고 움직인다.
+Hooks work only in Claude Code. Other apps rely on the MCP instructions alone.
 
-### S3. 연결해서 재 보기
+### S3. Connect it and measure
 
-- 이 PC의 Claude Code에 연결하고, 실제 작업에서 저장돼야 했던 것과 저장된 것을 1주일 동안 비교한다.
-- 같은 담당이 여러 이름으로 갈라지는지, 새 세션이 전에 한 일을 아는지 본다.
+- Connect Claude Code on this PC, and for one week compare what should have been saved in real work with what was saved.
+- See whether one area splits into several names, and whether a new session knows past work.
 
-### S4. 화면 (2026-12-27 끝남)
+### S4. Page (done 2026-12-27)
 
-- 프로젝트 → 담당 → 작업 지도를 넣고 선에 관계를 보인다.
-- 이미 쓰는 아티팩트를 새 화면으로 바꿀 때는 저장된 노트를 먼저 백업한다.
+- Add the map project → area → task, with relations on the lines.
+- Back up the saved notes before replacing the page of an artifact that is already in use.
 
-### S5. 프로젝트와 대화 나누기 (2026-12-27 끝남)
+### S5. Separate projects from talk (done 2026-12-27)
 
-**칸 나누기**
+**Two panes**
 
-- 화면을 프로젝트 칸과 대화 칸으로 나눈다. 저장소는 하나다. 흐름, 그래프, 목록, 메뉴가 고른 칸의 노트만 보인다. 찾기는 두 칸을 모두 찾고, 프로젝트를 골랐을 때만 그 프로젝트에서 찾는다.
-- 프로젝트가 있는 노트는 프로젝트 칸에만, 프로젝트가 없거나 `미분류`인 노트는 대화 칸에만 나온다. 주제에는 프로젝트 칸에 있는 노트가 몇 개인지 적는다.
-- 다른 칸의 노트와 이어졌으면 블록에 글로 적는다("대화에서 나옴", "프로젝트로 이어짐"). 노트를 누르면 그 칸으로 간다.
-- 화면에서 보낸 글이 어디에 들어가는지는 보낸 칸이 정한다. 대화 칸에서 보내면 언제나 대화다. 프로젝트를 골라 두고 보내면 그 프로젝트다. 프로젝트 칸에서 "전체"로 두고 보낼 때만 AI가 고른다. 어디에 들어가는지 입력칸에 적는다.
-- "전체"에서 보낸 글을 AI가 대화로 보면 대화 칸을 보인다.
+- Split the page into a project pane and a talk pane. The store stays one. Flow, graph, list and menu show only the notes of the chosen pane. Search covers both panes, or one project if a project is chosen.
+- Notes with a project appear only in the project pane. Notes without one, or in `Unsorted`, appear only in the talk pane. A topic shows how many of its notes are in the project pane.
+- A link to a note in the other pane is written on the block ("From talk", "Continued in project"). Selecting that note opens its pane.
+- The pane a text is sent from decides where it goes. From the talk pane it is always talk. With a project chosen, it goes to that project. Only the project pane with "All projects" lets the AI choose. The input box says where the text will go.
+- If the AI judges a text sent from "All projects" to be talk, the talk pane is shown.
 
-**요청**
+**Requests**
 
-- 종류 `요청`(번호 ASK)을 더한다. `내가 한 말`이 없으면 저장하지 않는다. 진짜 내 메시지인지는 확인하지 않는다.
-- 해 달라고 한 것, 불만, 방향을 바꾼 말만 남긴다. "계속해" 같은 말과 비밀번호나 키가 든 말은 남기지 않는다. 메시지를 자동으로 모으지 않는다.
-- 그 말 때문에 정한 것과 한 일은 `이유`로 잇는다. 화면에서 내가 한 말 → 결정 → 한 일로 보인다. 이어진 노트가 없으면 "아직 이어진 일 없음"이라고 적는다. 끝났는지는 판정하지 않는다.
+- Add the type `request` (ID prefix ASK). It is not saved without the user's words. Nothing checks that they really came from the user.
+- Keep only things the user asked for, complaints and changes of direction. Leave out words like "continue" and anything with a password or key. Messages are not collected automatically.
+- Decisions and work that came from a request are linked with `reason`, so the page shows what the user said → decision → work. A request with nothing linked says "No linked work yet". Nothing judges whether it is finished.
 
-**공통**
+**Shared**
 
-- 화면에서 프로젝트의 맨 위에 공통 자리를 둔다.
-- 새 세션에는 최근 요청 3개를 원문으로 넣는다. 담당에게는 자기 담당과 공통의 최근 요청, 공통 결정 3개를 함께 넣는다. 숫자는 AI 제안이다.
+- The page has a place for shared notes at the top of each project.
+- A new session gets the last 3 requests in the original words. An area agent gets the recent requests of its own area and the shared ones, plus 3 shared decisions. The numbers were proposed by the AI.
 
-### S6. 영어 이름 (2026-12-27 끝남)
+### S6. English names (done 2026-12-27)
 
-공개 저장소의 기본 언어가 영어라서, 노트의 종류와 관계, 화면의 글을 영어로 바꾼다.
+The public repository is in English by default, so the note types, the relations and the text on the page are changed to English.
 
-- 종류는 `project`, `area`, `topic`, `request`, `record`, `idea`, `mechanism`, `decision`, `issue`, `task`, `log`이고, 관계는 `reason`, `solves`, `replaces`, `follows`다. 번호의 접두어는 그대로다.
-- 한국어 이름으로 저장된 노트와 내보낸 파일도 읽는다. 읽을 때 영어 이름으로 바꾸고, 그 노트를 고칠 때 영어로 저장한다. 한꺼번에 다시 쓰지 않는다. 폰과 PC의 노트를 합칠 때 이름의 언어만 다르면 같은 노트다.
-- 노트의 제목과 내용은 번역하지 않는다. 화면이 Claude에게 정리를 부탁할 때는 적은 글과 같은 언어로 쓰게 한다.
-- 어느 프로젝트의 일도 아닌 이야기가 들어가는 `미분류`는 `Unsorted`, 주제 폴더는 `Topics`가 된다. 이미 있는 파일은 옮기지 않는다.
-- MCP 서버와 훅이 AI에게 보내는 문장, 터미널 안내, `docs/`는 한국어로 둔다.
+- The types are `project`, `area`, `topic`, `request`, `record`, `idea`, `mechanism`, `decision`, `issue`, `task` and `log`. The relations are `reason`, `solves`, `replaces` and `follows`. ID prefixes do not change.
+- Notes and exported files that use the Korean names can still be read. They are converted when read, and a note is saved in English when it is edited. Nothing is rewritten in bulk. When phone and PC are merged, two notes that differ only in the language of these names are the same note.
+- Titles and contents are not translated. When the page asks Claude to sort a text, it asks for notes in the language of that text.
+- `미분류`, which holds talk that belongs to no project, becomes `Unsorted`, and the topic folder becomes `Topics`. Existing files are not moved.
 
-### M2. 대화 파일 가져오기 (REQ-005)
+### S7. English messages and documents (done 2026-12-27)
 
-사용자가 준 실제 내보내기 파일을 보고 형식을 정한다. **파일을 받기 전에는 시작하지 않는다.**
+- The MCP instructions, tool descriptions and answers, the text hooks add, error and terminal messages, and `docs/` are in English.
+- The AI is told to write notes in the language the user writes in. English instructions must not turn Korean notes into English ones.
+- The length limits of the text hooks add stay the same.
+- Labels already written into the body of earlier notes (`완료 기준`, `확인한 것`, `예전 상태`) stay, because they are content. Changing them would make the same note look different on the phone and the PC.
 
-- 대화 하나를 원본 그대로 보관하고, 정리한 노트가 원본을 가리킨다.
-- 기존 노트와 같은 내용이면 새로 만들지 않고 연결한다.
+### M2. Import conversation files (REQ-005)
 
-### M3. 검색 정확도 (REQ-003, REQ-008)
+The format is decided after seeing a real export file from the user. **This does not start before that file arrives.**
 
-- `bench/queries.json`을 사용자의 실제 질문 20개로 바꾸고 먼저 잰다. 같은 질문을 폰의 화면에서도 검색해 따로 잰다. 화면은 PC와 다른 검색 코드를 쓴다.
-- 18개 미만이면 임베딩을 더해 다시 잰다. 단어 검색과 합친 결과가 단어 검색만 쓴 것보다 나을 때만 넣는다.
-- 고른 임베딩 모델이 한국어를 지원하는지, 노트 내용이 외부로 나가는지 사용자에게 먼저 알린다.
+- Keep each conversation as it is, and let the sorted notes point to it.
+- If a note with the same content exists, link to it instead of creating another.
 
-## 이미 만든 것 (바꾸지 않을 규칙)
+### M3. Search accuracy (REQ-003, REQ-008)
 
-**주제와 저장**
+- Replace `bench/queries.json` with 20 real questions from the user and measure first. Search for the same questions on the phone page and measure separately, because the page uses different search code from the PC.
+- If fewer than 18 succeed, add embeddings and measure again. Keep them only if the combined result beats word search alone.
+- Before that, tell the user whether the chosen embedding model supports Korean and whether note contents leave the computer.
 
-- 일상과 업무 이야기는 `기록`이다. 나눌 수 없거나 Claude를 쓸 수 없을 때 받은 글도 `기록`으로 남긴다.
-- 주제는 프로젝트에 묶이지 않는다. AI는 주제를 하나, 정말 두 분야에 걸칠 때만 둘 붙인다. 사람이 직접 적는 것은 막지 않는다.
-- 주제가 없는 노트는 화면에서 한 번에 나누고 한 번에 되돌릴 수 있다.
+## Already built (rules that stay)
 
-**검색**
+**Topics and saving**
 
-- 순위는 그대로 두고, 상위 3개에 바로 이어진 노트를 하나당 3개, 모두 5개까지 한 줄 요약으로 덧붙인다. 최근에 고친 것이 먼저다. 숫자는 AI 제안이다.
-- 프로젝트로는 이어 가지 않는다. 주제와 담당은 직접 찾았을 때만 이어 간다. 프로젝트를 정해 찾으면 다른 프로젝트의 노트는 덧붙이지 않는다.
+- Stories from daily life and work are `record`. A text that cannot be split, or that arrives when Claude is not available, is also kept as a `record`.
+- Topics are not tied to a project. The AI gives one topic, or two only when a note truly belongs to two fields. People can write as many as the store allows.
+- Notes without a topic can be sorted all at once on the page, and undone all at once.
 
-**폰과 PC 합치기**
+**Search**
 
-- 같은 노트인지는 번호와 만든 시각으로 안다. 번호가 겹치면 새 번호를 주고 연결도 바꾼다. 이름이 같은 프로젝트, 주제, 같은 프로젝트의 담당은 하나로 본다.
-- 양쪽에서 바뀐 노트는 덮어쓰지 않고 보여 준다. 잘못된 노트가 하나라도 있으면 아무것도 쓰지 않는다. 화면에서는 한 번에 되돌릴 수 있다.
+- The ranking is left alone. Notes linked directly to the top 3 results are added as one-line summaries, up to 3 per result and 5 in all, most recently edited first. The numbers were proposed by the AI.
+- Links are not followed through projects. They are followed through topics and areas only when the search found that topic or area itself. A search within a project does not add notes from other projects.
 
-**화면**
+**Merging phone and PC**
 
-- 흐름의 선은 실제 연결이다. 정해진 단계나 순서가 없다. 여러 주제에 속한 노트는 한 번 그리고 선을 모은다. 폰에서는 다른 주제에도 짧은 블록을 둔다.
-- 어느 노트도 말없이 빠지지 않는다. 주제가 없으면 "주제 없음"에 이어지고, 많아서 접으면 몇 개인지 적는다.
-- 선은 다른 블록 뒤로 지나가지 않고, 블록끼리 겹치지 않는다. 폰에서는 옆으로 밀지 않아도 된다.
-- 넓은 화면은 왼쪽 메뉴, 가운데 그림, 오른쪽 노트의 세 칸이다. 흐름, 그래프, 목록, 메뉴가 같은 종류를 같은 색으로 보인다.
+- A note is recognised by its ID and creation time. If IDs clash, one gets a new ID and its links are updated. Projects and topics with the same name, and areas with the same name in the same project, count as one.
+- Notes changed on both sides are shown, not overwritten. If any note in a file is wrong, nothing is written. On the page, an import can be undone in one step.
 
-## 하지 않을 것
+**Page**
 
-- 진행 상태 관리, 테스트 실행, 승인. DevGraph가 한다.
-- GPT 자동 저장. 원격 서버가 필요해서 지금은 대화 파일 가져오기로 한정한다.
-- 별도의 그래프 DB. 연결은 마크다운에 있다.
-- 함수나 파일 단위 노트. 코드가 바뀔 때마다 틀려진다.
-- 여러 사람이 함께 쓰는 기능, 로그인, 원격 서버. 폰에서는 아티팩트를 쓴다.
+- Lines in the flow are real links. There are no fixed stages. A note with several topics is drawn once and its lines meet there. On a phone, the other topics get a short block too.
+- No note goes missing silently. Notes without a topic hang from "No topic", and folded notes show how many there are.
+- Lines do not pass behind other blocks, and blocks do not overlap. On a phone, no sideways scrolling is needed.
+- A wide screen has three parts: menu on the left, map in the middle, note on the right. Flow, graph, list and menu use the same color for the same type.
 
-## 아직 정하지 않은 것
+## Out of scope
 
-1. REQ-008의 기준(20개 중 18개, 상위 3개)이 맞는가.
-2. 양쪽에서 같은 노트를 고쳤을 때 물어보는 방식이 괜찮은가, 아니면 최근 것을 자동으로 쓸 것인가. 지금은 물어본다.
+- Managing progress, running tests and approvals. DevGraph does that.
+- Saving from GPT automatically. It needs a remote server, so for now it is limited to importing conversation files.
+- A separate graph database. The links are in the markdown.
+- Notes per function or file. They go wrong every time the code changes.
+- Several users, logins and remote servers. The phone uses the artifact.
+
+## Not decided yet
+
+1. Are the numbers in REQ-008 (18 of 20, top three) right?
+2. When the same note was edited on both sides, is asking the right choice, or should the latest edit win automatically? For now it asks.

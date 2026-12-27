@@ -1,78 +1,79 @@
-# 테스트한 것과 안 한 것
+# What was tested and what was not
 
-2026-12-26, 리눅스, Python 3.13, mcp 2.3.0, Claude Code 2.1.358, 크롬 헤드리스.
+2026-12-26, Linux, Python 3.13, mcp 2.3.0, Claude Code 2.1.358, headless Chrome.
 
-자동 테스트와 검색 정확도는 2026-12-27에 Windows 11, Python 3.14, 크롬 헤드리스에서 다시 돌렸다.
+The automated tests and the search accuracy were run again on 2026-12-27 on Windows 11 with Python 3.14 and headless Chrome.
 
-## 자동 테스트: 249개 통과
+## Automated tests: 250 passed
 
-| 파일 | 수 | 확인하는 것 |
+| File | Count | What it checks |
 |---|---|---|
-| `test_store.py` | 31 | 연결과 검색, 연결된 노트 덧붙이기, 주제, 담당, 네 가지 관계, 바뀐 노트가 지금 노트를 가리킴, 옵시디언에서 고친 파일 반영, 색인 다시 만들기, 위험한 제목, 세 세션 동시 저장과 고치기, 잠깐 막힌 파일 다시 시도, 한국어 이름으로 저장된 노트 |
-| `test_server.py` | 20 | 실제 MCP 연결, AI에게 돌려주는 문장, 담당과 주제와 요청 안내, 세션과 에이전트에 넣는 기억, 저장을 빠뜨렸을 때 알리기, 노트 폴더와 가져오기 차단, Windows 경로, 설치 |
-| `test_transfer.py` | 50 | 가져오기와 내보내기, 번호 겹침, 한쪽 또는 양쪽 수정, 담당과 관계, 예전 형식, 한국어 이름, 잘못된 파일, 중간 실패 되돌리기 |
-| `artifact/test_page.py` | 148 | 정리와 되돌리기, Claude 없이 저장, 담당과 관계, 예전 모양의 노트, 검색, 주제 나누기, 프로젝트 칸과 대화 칸, 요청과 공통, 지도의 선, 겹침, 이동과 확대, 왼쪽 메뉴, 색 설명, 노트의 속성 표, 내보내기와 가져오기, PC와 주고받기, 한국어 이름으로 저장된 노트, 화면에 한글이 남지 않음. 폰과 PC 크기에서 각각 |
+| `test_store.py` | 31 | Links and search, adding linked notes, topics, areas, the four relations, a replaced note pointing to the one in force, picking up files edited in Obsidian, rebuilding the index, dangerous titles, three sessions saving and editing at once, retrying files that are briefly locked, notes stored with Korean names |
+| `test_server.py` | 21 | A real MCP connection, the text returned to the AI, hints about areas, topics and requests, the memory given to sessions and agents, the reminder about unsaved work, blocking the note folder and imports, Windows paths, setup, no Korean in messages |
+| `test_transfer.py` | 50 | Import and export, clashing IDs, edits on one or both sides, areas and relations, the old format, Korean names, broken files, rolling back after a failure halfway |
+| `artifact/test_page.py` | 148 | Sorting and undoing, saving without Claude, areas and relations, notes in the old shape, search, sorting into topics, the project and talk panes, requests and shared notes, lines on the map, overlaps, moving and zooming, the left menu, the color key, the property table of a note, import and export, exchange with the PC, notes stored with Korean names, no Korean left on screen. Each at phone and PC size |
 
-## 실제 Claude Code에서 본 것
+## Seen in real Claude Code
 
-2026-12-27, Windows 11, Claude Code 2.1.358. 진짜 Claude Code에 **정해진 답만 하는 가짜 모델**을 물려 임시 폴더에서 돌렸다. 연결은 확인했지만, 실제 AI가 이 글을 보고 어떻게 행동하는지는 알 수 없다.
+2026-12-27, Windows 11, Claude Code 2.1.358. Real Claude Code was connected to a **fake model that only gives fixed answers** and run in a temporary folder. This confirms the connection, but not how a real AI behaves when it reads these texts. The messages were still in Korean at that time.
 
-- 첫 요청에 전체 틀과 MCP 안내문이 들어갔다.
-- 이름이 `server-dev`인 하위 에이전트에 `server` 담당의 기억만 들어갔다.
-- 명령으로 파일을 만든 뒤 끝내려 하자 한 번 알렸고, 이어서 `save_note`로 담당과 관계가 붙은 노트가 저장됐다.
-- 파일 쓰기 도구로 노트 폴더에 파일을 만들려 하자 막혔다.
+- The outline and the MCP instructions were in the first request.
+- A subagent named `server-dev` got only the memory of the `server` area.
+- After a file was created with a command, ending the work gave one reminder, and `save_note` then saved a note with an area and a relation.
+- Creating a file in the note folder with the file writing tool was blocked.
 
-## 측정
+## Measurements
 
-읽는 양(토큰, GPT용 토크나이저, 가짜 노트). "검색 후 2개 열기"는 연결된 노트를 덧붙인 뒤의 **추정값**이다. 이 PC에 토크나이저가 없어서, 전에 잰 값(488, 534, 534)에 늘어난 글자 수의 비율을 곱했다. 다른 두 열은 연결을 넣기 전의 노트로 잰 값이다. 담당과 관계를 넣은 뒤 같은 노트로 다시 재니 검색과 열기의 글자 수가 그대로였다. 관계가 많은 노트에서는 조금 늘어난다:
+Amount read (tokens, GPT tokenizer, generated notes). "Search, then open two" is an **estimate** for results that include linked notes. This PC has no tokenizer, so the earlier measurements (488, 534, 534) were multiplied by the growth in characters. The other two columns were measured before links were added. After areas and relations were added, the same notes gave the same number of characters for searching and opening. Notes with many relations read slightly more. All of this was measured with Korean messages. It was not measured again after they became English.
 
-| 노트 수 | 전부 읽기 | 목차 읽기 | 검색 후 2개 열기 |
+| Notes | Read everything | Read the index only | Search, then open two |
 |---|---|---|---|
-| 100 | 21,577 | 2,816 | 약 680 |
-| 1,000 | 210,335 | 27,039 | 약 740 |
-| 5,000 | 1,069,753 | 144,765 | 약 820 |
+| 100 | 21,577 | 2,816 | about 680 |
+| 1,000 | 210,335 | 27,039 | about 740 |
+| 5,000 | 1,069,753 | 144,765 | about 820 |
 
-검색 정확도(노트 21개, **AI가 만든 임시 질문**):
+Search accuracy (21 notes, **placeholder questions written by an AI**, in Korean):
 
-| 질문 | 상위 3개 | 상위 8개 | 연결된 노트까지 |
+| Questions | Top 3 | Top 8 | With linked notes |
 |---|---|---|---|
-| 노트와 같은 단어로 물음 10개 | 10 | 10 | 10 |
-| 다른 단어로 물음 10개 | 5 | 7 | 7 |
+| 10 that use the same words as the note | 10 | 10 | 10 |
+| 10 that use different words | 5 | 7 | 7 |
 
-연결된 노트를 덧붙여서 새로 찾은 것은 이 질문들에는 없다. 견본 노트의 문장을 공개용으로 새로 쓴 뒤 잰 값이다. 문장을 바꾸기 전에는 6, 8, 8이었다. 노트의 문장에 따라 이만큼 달라진다.
+For these questions, adding linked notes found nothing new. This was measured after the sample notes were rewritten for publication. Before the rewrite the second row was 6, 8, 8, so the wording of the notes changes the result by about this much.
 
-상위 3개에 못 든 예: "챗지피티에서 한 얘기 합치기"로 물으면 "Claude와 GPT 대화 연결"이 뒤로 밀린다. 노트가 21개뿐이라 많아지면 더 나빠질 수 있다.
+An example that missed the top 3: asking for "챗지피티에서 한 얘기 합치기" (merging what was said in ChatGPT) does not find "Claude와 GPT 대화 연결" (connecting Claude and GPT conversations). There are only 21 notes, so it could get worse with more.
 
-훅이 걸리는 시간(노트 1,500개, 파이썬을 켜는 시간 포함): 세션 시작 0.48초, 하위 에이전트 시작 0.35초, 도구를 쓸 때마다 0.13초, 끝날 때 0.25초. 요청을 넣은 뒤 노트 400개에서 다시 재니 0.23초, 0.23초, 0.13초, 0.14초다.
+Time taken by hooks (1,500 notes, including starting Python): 0.48 s at session start, 0.35 s at subagent start, 0.13 s for each tool use, 0.25 s at the end. Measured again with 400 notes after requests were added: 0.23 s, 0.23 s, 0.13 s and 0.14 s.
 
-화면(노트 2,000개, 담당 6개, PC 크롬, 한 번 잼): 흐름으로 바꾸는 데 34ms, 목록으로 바꾸는 데 412ms.
+Page (2,000 notes, 6 areas, Chrome on a PC, measured once): 34 ms to switch to the flow, 412 ms to switch to the list.
 
-## 만들면서 찾아 고친 문제
+## Problems found and fixed along the way
 
-- 하위 에이전트가 끝날 때 저장을 물었더니 마지막 말이 "남길 것 없음"으로 바뀌어 원래 보고가 사라졌다. 끝에서는 본 세션에만 묻게 했다.
-- 그래프를 본 뒤 칸을 바꾸면, 지운 점에 남은 선을 그리다 오류가 났다. 칸을 바꿀 때 선도 지우게 했다.
-- 두 세션이 동시에 저장하면 번호가 겹쳐 노트가 색인에서 빠졌다(80개 중 2개). 저장을 잠그고 테스트를 추가했다.
-- Windows에서 여러 세션이 같은 파일을 읽고 바꾸면 저장과 고치기가 실패했다(네 세션 15초에 32번). 막힌 파일을 3초까지 다시 시도하고 임시 파일 이름을 겹치지 않게 했다. 같은 조건에서 0번, 네 세션씩 두 묶음을 동시에 20초 돌려도 0번이다.
-- 작업과 결정을 모두 그리자 지도가 길어져, 처음 열면 주제가 화면 밖에 있었다. 첫 주제가 보이는 높이에서 열리게 했다.
+- Asking a subagent to save at the end changed its last message to "nothing to keep", and its real report was lost. Now only the main session is asked at the end.
+- Switching panes after viewing the graph caused an error while drawing lines to points that had been removed. The lines are now removed too.
+- When two sessions saved at once, IDs clashed and notes were missing from the index (2 of 80). Saving is now locked, with a test.
+- On Windows, saving and editing failed when several sessions read and replaced the same file (32 times in 15 seconds with four sessions). Locked files are now retried for up to 3 seconds, and temporary file names no longer clash. Under the same conditions there were 0 failures, and also 0 with two groups of four sessions running together for 20 seconds.
+- Drawing every task and decision made the map so long that the topics were off screen when it first opened. It now opens at the height where the first topic is visible.
+- The English wording was longer than the Korean, so within the same character limit a session got fewer notes and one of the user's requests was cut. The wording was shortened until as many notes fit as before.
 
-## 알고 있는 문제
+## Known problems
 
-1. **차단은 문자열 검사다.** 명령을 나눠 쓰면 피할 수 있다. 실수를 막는 용도이고 보안 장치가 아니다.
-2. 두 세션이 같은 노트를 동시에 고치면 나중에 쓴 내용이 남는다. 한쪽이 주제나 담당, 연결을 바꾸는 순간에 다른 쪽이 내용을 고치면 그 변경이 사라질 수 있다. 코드를 읽고 안 것이고 재 보지는 않았다.
-3. 뜻이 같아도 글자가 다른 담당(화면, UI)은 합치지 않는다. AI에게 알려 줄 뿐이다.
-4. 연결이나 관계를 지우는 도구가 없다. 파일에서 직접 지운다.
-5. 노트의 프로젝트를 바꾸는 기능이 없다. 프로젝트 칸에서 "전체"로 두고 보낸 글은 AI가 잘못 고를 수 있다. 되돌리거나 지우고 다시 보낸다. 한 번에 보낸 글에서 나온 노트는 모두 같은 곳으로 간다.
-6. 화면에서는 관계를 보기만 하고 고칠 수 없다. 글을 보내 정리할 때만 붙는다.
+1. **The guard matches strings.** A command split into pieces gets past it. It prevents mistakes and is not a security boundary.
+2. If two sessions edit the same note at once, the last write stays. If one changes a topic, area or link at the moment the other edits the content, that change can be lost. This is known from reading the code and has not been measured.
+3. Areas that mean the same but are spelled differently (UI, screen) are not merged. The AI is only told about them.
+4. There is no tool for removing a link or relation. Edit the file directly.
+5. A note's project cannot be changed. The AI can choose wrongly for text sent from the project pane with "All projects". Undo or delete it and send it again. All notes from one text go to the same place.
+6. The page only shows relations and cannot edit them. They are added only when a text is sent and sorted.
 
-## 확인하지 못한 것
+## Not verified
 
-- 실제 AI가 남길 만한 것을 빠뜨리지 않고 저장하는지, 담당과 관계를 알맞게 붙이는지
-- 실제 AI가 요청을 빠뜨리지 않고 고르는지, 한 말을 고치지 않고 옮기는지, 공통과 담당을 알맞게 나누는지
-- 새 세션의 AI가 넣어 준 기억을 보고 필요할 때 검색하는지, 저장하라는 알림을 따르는지
-- 화면이 Claude에게 보내는 정리 규칙을 영어로 바꾼 뒤 실제 AI가 어떻게 나누는지. 글의 언어를 따르라고 적었지만 가짜 응답으로만 확인했다
-- 실제 AI가 주제를 알맞게 나누는지. 처음 써 보니 노트 2개에 주제 5개가 생겨 규칙을 하나로 줄였고, 줄인 뒤에는 아직 써 보지 않았다
-- 실제 아티팩트와 실제 노트 폴더 사이의 가져오기와 내보내기
-- 실제 앱에서 아티팩트가 일상 이야기를 기록으로 나누는지, 두 손가락 확대가 되는지
-- 옵시디언에서 그래프가 어떻게 보이는지
-- Windows에서 실제 Claude Code에 연결해 쓰는 것(자동 테스트만 통과), macOS
-- 실제 ChatGPT, Claude 대화 내보내기 파일
+- Whether a real AI saves what is worth keeping without missing things, and gives fitting areas and relations
+- Whether a real AI picks out requests without missing any, copies the user's words unchanged, and tells shared from area correctly
+- Whether the AI in a new session searches when it should after reading the memory it was given, and follows the reminder to save
+- How a real AI behaves with the English instructions, tool descriptions and sorting prompt. They say to write notes in the user's language, but this was checked only with fixed answers
+- Whether a real AI sorts topics well. In the first trial two notes produced five topics, so the rule was reduced to one topic. It has not been tried since
+- Import and export between the real artifact and a real note folder
+- Whether the artifact in the real app sorts everyday stories into records, and whether pinch zoom works
+- How the graph looks in Obsidian
+- Using it with real Claude Code on Windows (only the automated tests passed), and macOS
+- Real conversation exports from ChatGPT and Claude
