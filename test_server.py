@@ -60,6 +60,24 @@ def talk(env):
     return lambda *calls: asyncio.run(run(calls))
 
 
+def test_messages_are_in_english():
+    """AI와 터미널에 보이는 문장에 한국어가 없다. 예전 이름을 읽는 표와 예전 노트의 본문에 적는 이름만 남는다."""
+    import ast
+    import re
+
+    import store
+    import transfer
+    old = {*store.KOREAN, store.OLD_STRAY, *transfer.OLD_PREFIX, *transfer.OLD_STATUS, *(v for l in transfer.OLD_STATUS.values() for v in l),
+           *transfer.OLD_PARENT.values(), "완료 기준", "확인한 것", "예전 상태", "가", "힣", "[a-z0-9_]+|[가-힣]+"}
+    for name in ("server", "brief", "hook", "setup_project", "store", "transfer", "bench/search_eval"):
+        tree, notes = ast.parse((HERE / f"{name}.py").read_text(encoding="utf-8")), set()
+        for n in ast.walk(tree):                                               # 코드를 읽는 사람에게 적은 설명은 보이지 않는다
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef)) and ast.get_docstring(n) and "mcp.tool" not in map(ast.unparse, (getattr(d, "func", d) for d in getattr(n, "decorator_list", []))):
+                notes.add(id(n.body[0].value))
+        seen = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in notes]
+        assert [t for t in seen if re.search("[가-힣]", t) and t not in old] == [], name
+
+
 def note(kind, title, **more):
     return "save_note", dict(type=kind, title=title, summary=f"{title} 요약", body="본문", **more)
 
@@ -71,7 +89,7 @@ def find(query, **more):
 def test_tools_are_only_for_memory(talk):
     told, tools, _ = talk()
     assert tools == {"save_note", "update_note", "search_notes", "open_note"}
-    assert "주제는 하나만" in told and "담당" in told and "replaces" in told and "DevGraph" in told
+    assert "only one topic" in told and "area" in told and "language the user writes in" in told and "replaces" in told and "DevGraph" in told
 
 
 def test_topics_are_asked_for_and_limited(talk):
@@ -80,33 +98,33 @@ def test_topics_are_asked_for_and_limited(talk):
                    note("topic", "x"), note("area", "x"), note("record", "병원"),
                    note("record", "산책", topics=["건강", "운동", "생산성"]),
                    ("update_note", dict(id="NOTE-001", summary="b", body="c", topics=["건강", "운동", "생산성"])))
-    assert "주제가 없습니다" in out[0] and "게임" in out[1]                    # 빠뜨리면 AI에게 바로 알린다
+    assert "No topic" in out[0] and "게임" in out[1]                    # 빠뜨리면 AI에게 바로 알린다
     assert "게임, LLM" in out[2] and "NOTE-001" in out[5]
-    assert all(o.startswith("거부됨") for o in (out[3], out[4], out[6], out[7])) and "하나" in out[6]
+    assert all(o.startswith("Refused: ") for o in (out[3], out[4], out[6], out[7])) and "one topic" in out[6]
 
 
 def test_new_area_names_are_shown_next_to_the_known_ones(talk):
     *_, out = talk(note("task", "정류장 표시", area="화면"), note("task", "버튼", area="화 면"), note("task", "글씨", area="UI"),
                    note("task", "빈 담당"), ("update_note", dict(id="TASK-003", summary="b", body="c", area="화면")))
-    assert "담당: 화면" in out[0] and "새 담당" not in out[1]
-    assert "새 담당을 만들었습니다: UI" in out[2] and "있는 담당: 화면" in out[2]
-    assert "담당이 없습니다" in out[3] and "화면" in out[3]
-    assert "담당: 화면" in out[4]
-    assert "주제가 없습니다" not in "".join(out)                              # 담당이 있으면 주제를 재촉하지 않는다
+    assert "Area: 화면" in out[0] and "New area" not in out[1]
+    assert "New area: UI" in out[2] and "Existing areas: 화면" in out[2]
+    assert "No area" in out[3] and "화면" in out[3]
+    assert "Area: 화면" in out[4]
+    assert "No topic" not in "".join(out)                              # 담당이 있으면 주제를 재촉하지 않는다
 
 
 def test_requests_keep_my_words(talk):
     told, _, out = talk(note("request", "지도 크게"), note("request", "지도 크게", quote="지도좀 크게해줘 답답해"),
                         note("decision", "지도 두 배", links=["reason:ASK-001"]), ("open_note", dict(id="ASK-001")), find("답답해"))
-    assert out[0].startswith("거부됨") and "quote" in out[0]
-    assert "ASK-001" in out[1] and "공통" in out[1]                            # 담당이 없으면 공통이라고 알린다
+    assert out[0].startswith("Refused: ") and "quote" in out[0]
+    assert "ASK-001" in out[1] and "shared" in out[1]                            # 담당이 없으면 공통이라고 알린다
     assert "지도좀 크게해줘 답답해" in out[3] and "result: DEC-001 지도 두 배" in out[3] and "ASK-001" in out[4]
-    assert "request" in told and "비밀번호" in told and "공통" in told
+    assert "request" in told and "password" in told and "shared" in told
 
 
 def test_talk_outside_the_project_is_kept_apart(talk):
     told, _, out = talk(note("record", "병원", project="Unsorted", topics=["건강"]), note("decision", "저녁마다 걷기", project="Unsorted"), find("걷기", project="버스 게임"))
-    assert "Unsorted" in told and "담당" not in out[1] and out[1].startswith("저장됨") and ("거부됨" in out[2] or "결과 없음" in out[2])
+    assert "Unsorted" in told and "area" not in out[1].lower() and out[1].startswith("Saved: ") and ("Refused" in out[2] or "No results" in out[2])
 
 
 def test_search_tells_relations_and_what_is_in_force(talk):
@@ -117,15 +135,15 @@ def test_search_tells_relations_and_what_is_in_force(talk):
         ("update_note", dict(id="TASK-001", summary="b", body="c", links=["reason:DEC-002"])),
         find("그리기"), find("느린", project="버스 게임", area="서버"), find("느린", area="기획"), find("없는말"),
         ("open_note", dict(id="DEC-002")), ("open_note", dict(id="DEC-001")))
-    assert out[4].startswith("거부됨") and "reason, solves, replaces, follows" in out[4] and out[5].startswith("거부됨")
+    assert out[4].startswith("Refused: ") and "reason, solves, replaces, follows" in out[4] and out[5].startswith("Refused: ")
     first, head, *linked = out[7].splitlines()
-    assert first == "DEC-001 [decision] 직접 그리기: 직접 그리기 요약 → 바뀜. 지금은 DEC-002" and "연결" in head
+    assert first == "DEC-001 [decision] 직접 그리기: 직접 그리기 요약 → Replaced. In force now: DEC-002" and head == "Linked notes:"
     assert linked[0] == "DEC-002 [decision] 공공데이터: 공공데이터 요약 (DEC-001: newer version)"
-    assert "TASK-001 [task] 묶어서 저장: b (ISSUE-001: solved by)" in out[8] and "거부됨" in out[9] and "화면, 서버" in out[9]
-    assert out[10].startswith("결과 없음")
-    assert "그냥 공공데이타 쓰자" in out[11] and "담당: 화면" in out[11]
+    assert "TASK-001 [task] 묶어서 저장: b (ISSUE-001: solved by)" in out[8] and "Refused" in out[9] and "화면, 서버" in out[9]
+    assert out[10].startswith("No results")
+    assert "그냥 공공데이타 쓰자" in out[11] and "Area: 화면" in out[11]
     assert "earlier version: DEC-001 직접 그리기" in out[11] and "result: TASK-001 묶어서 저장" in out[11]
-    assert "지금은 DEC-002" in out[12]
+    assert "In force now: DEC-002" in out[12]
 
 
 def hook(env, event, **data):
@@ -222,13 +240,13 @@ def test_whole_picture_stays_short(env, filled):
     for i in range(40):
         filled.save("decision", f"아주 긴 결정의 제목이 여기에 있다 {i}", "가" * 120, "본문", "버스 게임", area=f"담당 이름 {i}")
     text = told(hook(env, "SessionStart", source="startup"), "SessionStart")
-    assert len(text) <= 900 and "search_notes" in text and "외 " in text          # 줄인 것은 몇 개인지 알린다
+    assert len(text) <= 900 and "search_notes" in text and " more" in text          # 줄인 것은 몇 개인지 알린다
 
 
 def test_agent_gets_only_its_own_area(env, filled):
     for name in ("서버", "서버-개발자", " 서 버"):
         text = told(hook(env, "SubagentStart", agent_id="a", agent_type=name), "SubagentStart")
-        assert "담당: 서버" in text and "묶어서 저장" in text and "정류장 표시" not in text and "깨진 글씨" not in text
+        assert "Area: 서버" in text and "묶어서 저장" in text and "정류장 표시" not in text and "깨진 글씨" not in text
     text = told(hook(env, "SubagentStart", agent_id="a", agent_type="general-purpose"), "SubagentStart")
     assert "화면 4, 서버 2" in text and len(text) <= 500
 
@@ -238,7 +256,7 @@ def edited(env, **more):
     return hook(env, "PostToolUse", tool_name="Edit", tool_input={"file_path": "a.py"}, **more)
 
 
-def saved_note(env, answer="저장됨: TASK-009", **more):
+def saved_note(env, answer="Saved: TASK-009", **more):
     return hook(env, "PostToolUse", tool_name="mcp__goal-memory__save_note", tool_response=[{"type": "text", "text": answer}], **more)
 
 
@@ -253,7 +271,7 @@ def test_missing_note_is_told_once(env, filled):
     saved_note(env, **at)
     assert hook(env, "Stop", **at) == {}
     edited(env, **at)
-    saved_note(env, "거부됨: 같은 제목이 이미 있습니다", **at)
+    saved_note(env, "Refused: this title already exists: TASK-009", **at)
     assert told(hook(env, "Stop", **at), "Stop")
     assert hook(env, "Stop", session_id="다른 세션", **at) == {}
 
@@ -261,7 +279,7 @@ def test_missing_note_is_told_once(env, filled):
 def test_agents_are_never_held_at_the_end(env, filled):
     """끝난 에이전트를 붙잡으면 마지막 말이 바뀌어 원래 보고가 사라진다. 시작할 때 알리고, 빠뜨린 것은 본 세션에 묻는다."""
     a = dict(agent_id="a1", agent_type="서버", cwd=str(env[0]))
-    assert "마치기 전에" in told(hook(env, "SubagentStart", **a), "SubagentStart")
+    assert "Before you finish" in told(hook(env, "SubagentStart", **a), "SubagentStart")
     edited(env, **a)
     assert hook(env, "SubagentStop", **a) == {}
     assert "save_note" in told(hook(env, "Stop", cwd=str(env[0])), "Stop")

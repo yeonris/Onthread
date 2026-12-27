@@ -223,7 +223,7 @@ def test_area_belongs_to_one_project(s):
     assert [(t, n) for _, t, n in s.areas("버스 게임")] == [("화면", 2)]
     assert "area: '[[AREA-001 화면]]'" in text(s, one)                       # 옵시디언 그래프에서도 이어진다
     assert {i for i, *_ in s.open("AREA-001")[2]} >= {one, two}
-    with pytest.raises(StoreError, match="프로젝트"):
+    with pytest.raises(StoreError, match="project"):
         s.save("task", "떠돌이", "요약", "본문", area="화면")
     for kind in ("project", "topic", "area"):
         with pytest.raises(StoreError):
@@ -255,7 +255,7 @@ def test_search_can_be_narrowed_to_an_area(s):
     assert [r[0] for r in s.search("느린", "버스 게임", area="서버")] == [two]
     with pytest.raises(StoreError, match="화면.*서버"):                      # 없는 담당이면 있는 것을 알려 준다
         s.search("느린", "버스 게임", area="기획")
-    with pytest.raises(StoreError, match="프로젝트"):
+    with pytest.raises(StoreError, match="project"):
         s.search("느린", area="서버")
 
 
@@ -330,7 +330,7 @@ def test_only_memory_kinds_remain(s):
 def test_request_needs_my_words(tmp_path):
     s = Store(tmp_path)
     for quote in ("", "  "):
-        with pytest.raises(StoreError, match="한 말"):
+        with pytest.raises(StoreError, match="quote"):
             s.save("request", "크게", "크게 한다", "", "앱", quote=quote)
     assert s.save("request", "크게", "크게 한다", "", "앱", quote="좀 크게해줘") == "ASK-001"
     assert s.search("크게해줘")[0][0] == "ASK-001"

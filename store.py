@@ -62,7 +62,7 @@ def steady(path, fn):
             return fn()
         except PermissionError as e:
             if time.monotonic() >= end:
-                raise StoreError(f"다른 프로그램이 파일을 쓰고 있습니다: {path.name}. 잠시 뒤 다시 하세요.") from e
+                raise StoreError(f"another program is using the file {path.name}. Try again in a moment.") from e
             time.sleep(pause)
             pause = min(pause * 2, .1)
 
@@ -182,7 +182,7 @@ class Store:
         row = self.db.execute("select id,type,title,summary,project,area,path from notes "
                               "where id=?", (nid,)).fetchone()
         if not row:
-            raise StoreError(f"{nid} 노트가 없습니다. search_notes로 ID를 확인하세요.")
+            raise StoreError(f"there is no note {nid}. Check the ID with search_notes.")
         return dict(zip(("id", "type", "title", "summary", "project", "area", "path"), row))
 
     def _wikilink(self, nid):
@@ -241,7 +241,7 @@ class Store:
         if create:
             return self.save("project", name, name, "")
         names = [t for (t,) in self.db.execute("select title from notes where type='project'")]
-        raise StoreError(f"'{name}' 프로젝트가 없습니다. 있는 프로젝트: {', '.join(names) or '없음'}")
+        raise StoreError(f"there is no project '{name}'. Existing projects: {', '.join(names) or 'none'}")
 
     # ---------- 주제 ----------
     def topics(self):
@@ -258,7 +258,7 @@ class Store:
             if name:
                 clean.setdefault(topic_key(name), name)
         if len(clean) > TOPIC_MAX or any(len(n) > TOPIC_LEN for n in clean.values()):
-            raise StoreError(f"주제는 {TOPIC_MAX}개까지, 이름은 {TOPIC_LEN}자까지입니다.")
+            raise StoreError(f"a note can have up to {TOPIC_MAX} topics, with names of up to {TOPIC_LEN} characters.")
         return clean
 
     def _topic_ids(self, clean):
@@ -289,11 +289,11 @@ class Store:
     def _area_name(name, kind, pid):
         name = one_line(name)
         if name and kind in FRAME:
-            raise StoreError(f"{kind}에는 담당을 붙이지 않습니다.")
+            raise StoreError(f"a note of type {kind} cannot have an area.")
         if name and not pid:
-            raise StoreError("담당은 프로젝트 안에 있습니다. 프로젝트를 정하세요.")
+            raise StoreError("an area belongs to a project. Give a project.")
         if len(name) > TOPIC_LEN:
-            raise StoreError(f"담당 이름은 {TOPIC_LEN}자까지입니다.")
+            raise StoreError(f"an area name can have up to {TOPIC_LEN} characters.")
         return name
 
     def _area_id(self, name, pid):
@@ -313,11 +313,11 @@ class Store:
         out = {**dict.fromkeys(links, ""), **{i: KOREAN.get(k, k) for i, k in (rels or {}).items()}}
         for i, kind in out.items():
             if kind and kind not in RELS:
-                raise StoreError(f"없는 관계: {kind}. {', '.join(RELS)} 중 하나를 쓰세요.")
+                raise StoreError(f"unknown relation: {kind}. Use one of {', '.join(RELS)}.")
             if i == nid:
-                raise StoreError("노트를 자기 자신과 이을 수 없습니다.")
+                raise StoreError("a note cannot be linked to itself.")
             if self._row(i)["type"] in FRAME and kind:
-                raise StoreError(f"{i} [{self._row(i)['type']}]에는 관계를 붙이지 않습니다.")
+                raise StoreError(f"{i} [{self._row(i)['type']}] cannot be used with a relation.")
         return out
 
     def _put_links(self, meta, links):
@@ -359,25 +359,25 @@ class Store:
         same = self.db.execute("select id from notes where type=? and title=? and project=?",
                                (kind, title, pid)).fetchone()
         if same:
-            raise StoreError(f"같은 제목이 이미 있습니다: {same[0]}. 열어 보고 update_note를 쓰세요.")
+            raise StoreError(f"this title already exists: {same[0]}. Open it and use update_note.")
 
     def save(self, kind, title, summary, body, project="", links=(), topics=(), area="", rels=None, quote=""):
         """rels는 {ID: 관계}. links에 없어도 이어진다. quote는 사용자가 한 말 원문이다."""
         self.sync()
         kind = KOREAN.get(kind, kind)
         if kind not in PREFIX:
-            raise StoreError(f"종류는 {', '.join(PREFIX)} 중 하나여야 합니다.")
+            raise StoreError(f"type must be one of {', '.join(PREFIX)}.")
         title, summary = one_line(title), one_line(summary)
         if kind == "project" and title == OLD_STRAY:
             title = STRAY
         if not title or not summary:
-            raise StoreError("제목과 한 줄 요약이 필요합니다.")
+            raise StoreError("a title and a one-line summary are required.")
         if len(summary) > SUMMARY_MAX:
-            raise StoreError(f"요약은 {SUMMARY_MAX}자 이하여야 합니다. (현재 {len(summary)}자)")
+            raise StoreError(f"the summary can have up to {SUMMARY_MAX} characters (now {len(summary)}).")
         if kind == "request" and not quote.strip():
-            raise StoreError("요청에는 사용자가 한 말이 필요합니다. quote에 오타까지 그대로 적으세요.")
+            raise StoreError("a request needs the user's words. Copy them into quote exactly, typos included.")
         if kind == "area" and not project:
-            raise StoreError("담당에는 프로젝트가 필요합니다.")
+            raise StoreError("an area needs a project.")
         names, area = self._topic_names(topics), self._area_name(area, kind, project)
         links = self._check_links(links, rels)
         pid = self.project_id(project, create=True) if project and kind not in ("project", "topic") else ""
@@ -420,9 +420,9 @@ class Store:
         self.sync()
         row = self._row(nid)
         if not one_line(summary) or len(one_line(summary)) > SUMMARY_MAX:
-            raise StoreError(f"요약은 한 줄, {SUMMARY_MAX}자 이하여야 합니다.")
+            raise StoreError(f"the summary must be one line of up to {SUMMARY_MAX} characters.")
         if topics is not None and row["type"] in FRAME:
-            raise StoreError(f"{row['type']}에는 주제를 붙이지 않습니다.")
+            raise StoreError(f"a note of type {row['type']} cannot have topics.")
         names = None if topics is None else self._topic_names(topics)
         name = None if area is None else self._area_name(area, row["type"], row["project"])
         links = self._check_links(links, rels, nid)
@@ -454,11 +454,11 @@ class Store:
         aid = ""
         if area:
             if not project:
-                raise StoreError("담당으로 찾으려면 프로젝트도 정하세요.")
+                raise StoreError("to search by area, give a project too.")
             here = self.areas(project)
             aid = next((i for i, t, _ in here if topic_key(t) == topic_key(area)), "")
             if not aid:
-                raise StoreError(f"'{area}' 담당이 없습니다. 있는 담당: {', '.join(t for _, t, _ in here) or '없음'}")
+                raise StoreError(f"there is no area '{area}'. Existing areas: {', '.join(t for _, t, _ in here) or 'none'}")
         terms = list(dict.fromkeys(tokens(query)))
         if not terms:
             return []

@@ -29,22 +29,22 @@ def forbidden(tool, vault):
     """막아야 하면 이유, 아니면 빈칸."""
     path, command = tool.get("file_path") or tool.get("notebook_path"), tool.get("command", "")
     if path and Path(path).resolve().is_relative_to(vault):
-        return "기록 저장소는 goal-memory 도구로만 바꿀 수 있습니다."
+        return "The note folder can only be changed with the goal-memory tools."
     if re.search(PERSON_ONLY, command, re.S):
-        return "가져오기는 사용자가 터미널에서 직접 실행합니다."
+        return "Imports are run by the user in a terminal."
     text, full = flat(command), flat(vault)
     places = [re.escape(full)]
     if re.match("[a-z]:/", full):
         places.append(re.escape(f"/{full[0]}{full[2:]}"))              # Git Bash의 /c/...
     if vault.is_relative_to(Path.home()):
         places.append("(?i:" + HOME + ")" + re.escape(full[len(flat(Path.home())):]))
-    return "기록 저장소는 goal-memory 도구로만 다룹니다." if re.search("|".join(places), text) else ""
+    return "The note folder can only be used through the goal-memory tools." if re.search("|".join(places), text) else ""
 
 
 # ---------- 저장을 빠뜨렸는지 ----------
 KEEP = 7 * 24 * 3600               # 세션 표시 파일을 두는 시간(초)
-MISSING = ("파일이 바뀌었는데 기억에 저장한 노트가 없습니다. 사용자가 요청한 것, 마친 일, 정한 것, 막힌 것 가운데 다음 세션이 알아야 할 것이 있으면 "
-           "save_note로 저장하세요(담당은 area, 이유나 해결한 문제는 links). 남길 것이 없으면 그대로 끝내세요.")
+MISSING = ("Files changed, but no note was saved. If the next session should know about a request, finished work, a decision or an issue, "
+           "save it with save_note (area for the field, links for the reason or the issue solved). If there is nothing to keep, just finish.")
 
 
 class Marks:
@@ -93,7 +93,7 @@ def state_of(folder):
 def after_tool(data, marks, folder):
     if "goal-memory" not in data.get("tool_name", ""):
         marks.set(edited=True)
-    elif re.search("(?:저장|수정)됨: ", json.dumps(data.get("tool_response"), ensure_ascii=False)):
+    elif re.search(r"(?:Saved|Updated): [A-Z]+-\d", json.dumps(data.get("tool_response"), ensure_ascii=False)):
         marks.set(edited=False, told=False, state=state_of(folder))
 
 
@@ -150,5 +150,5 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8")
         main(json.loads(sys.stdin.buffer.read().decode("utf-8")), ap.parse_known_args()[0])   # 예전 설정의 다른 값은 무시
     except Exception as e:
-        print(f"goal-memory 훅 오류: {e}", file=sys.stderr)
+        print(f"goal-memory hook error: {e}", file=sys.stderr)
         sys.exit(1)
