@@ -29,8 +29,8 @@ for target in (100, 1000, 5000):
         n += 1
     index = "\n".join(f"{i} [{k}] {t}: {m}" for i, k, t, m in s.db.execute("select id,type,title,summary from notes"))
     found = server.search_notes("결제 재시도 규칙")
-    out[target] = {"전부 읽기": index + "\n".join(p.read_text(encoding="utf-8") for p in s.root.rglob("*.md")),
-                   "목차 읽기": index,
-                   "검색": found,
-                   "검색 후 2개 열기": found + "".join(server.open_note(line.split()[0]) for line in found.splitlines()[:2])}
+    out[target] = {"read everything": index + "\n".join(p.read_text(encoding="utf-8") for p in s.root.rglob("*.md")),
+                   "index only": index,
+                   "search": found,
+                   "search, then open two": found + "".join(server.open_note(line.split()[0]) for line in found.splitlines()[:2])}
 (ROOT / "bench" / "out.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")

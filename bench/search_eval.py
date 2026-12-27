@@ -22,5 +22,5 @@ for group, items in queries.items():
         top8 += want in got
         linked += want in got + near
         if want not in got[:3]:
-            print(f"  3위 밖: {q} → {want}{' (8위 안)' if want in got else ' (연결된 노트로 나옴)' if want in near else ' (안 나옴)'}")
-    print(f"{group}: 상위 3개 {top3}/{len(items)}, 상위 8개 {top8}/{len(items)}, 연결까지 {linked}/{len(items)}")
+            print(f"  not in top 3: {q} → {want}{' (in top 8)' if want in got else ' (as a linked note)' if want in near else ' (not found)'}")
+    print(f"{group}: top 3 {top3}/{len(items)}, top 8 {top8}/{len(items)}, with linked notes {linked}/{len(items)}")

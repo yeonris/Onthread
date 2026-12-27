@@ -19,8 +19,8 @@ from store import ID_RE, PREFIX, RELS, SUMMARY_MAX, Store, StoreError, english, 
 FORMAT = 2
 TEXTS = ("type", "title", "summary", "body", "quote")
 REFS = ("project", "area")
-NAMES = {"title": "제목", "summary": "요약", "body": "내용", "quote": "내가 한 말", "type": "종류", "project": "프로젝트",
-         "area": "담당", "links": "연결", "rels": "관계"}
+NAMES = {"title": "Title", "summary": "Summary", "body": "Content", "quote": "What I said", "type": "Type", "project": "Project",
+         "area": "Area", "links": "Links", "rels": "Relations"}
 FIELDS = {"id", *REFS, "links", "rels", "createdAt", "updatedAt", *TEXTS}
 # 형식 1: 개발 추적이 있던 때의 파일. 읽을 때 지금 모양으로 바꾼다.
 OLD_FIELDS = {"id", "project", "parent", "links", "createdAt", "updatedAt", "doneWhen", "evidence", "status", *TEXTS}
@@ -140,51 +140,51 @@ def upgrade(n):
 def check(data):
     """형식을 확인하고 정리한 노트를 돌려준다. 하나라도 틀리면 전부 거부한다."""
     if not isinstance(data, dict) or data.get("format") not in (1, FORMAT) or not isinstance(data.get("notes"), list):
-        raise StoreError("통합 기록 저장소에서 내보낸 파일이 아닙니다.")
+        raise StoreError("this file was not exported from Onthread.")
     old = data["format"] != FORMAT
     fields, prefix = (OLD_FIELDS, {**{k: PREFIX[k] for k in PREFIX if k not in ("area", "issue", "request")}, **OLD_PREFIX}) if old else (FIELDS, PREFIX)
     aka, synced = data.get("aka", {}), data.get("synced", {})
     if not (isinstance(aka, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in aka.values())
             and isinstance(synced, dict) and all(isinstance(v, str) for v in synced.values())):
-        raise StoreError("aka나 synced 형식이 잘못됐습니다.")
+        raise StoreError("aka or synced has the wrong format.")
     notes = {}
     for i, raw in enumerate(data["notes"], 1):
         raw = english(raw)
         def need(ok, why):
             if not ok:
-                raise StoreError(f"{i}번째 노트({raw.get('id') if isinstance(raw, dict) else '?'}): {why}")
-        need(isinstance(raw, dict), "형식이 잘못됐습니다.")
-        need(set(raw) == fields, f"항목이 다릅니다: {', '.join(sorted(set(raw) ^ fields))}")
-        need(all(isinstance(raw[k], str) for k in fields - {"links", "rels"}), "글자가 아닌 항목이 있습니다.")
-        need(isinstance(raw["links"], list) and all(isinstance(x, str) for x in raw["links"]), "links가 목록이 아닙니다.")
+                raise StoreError(f"note {i} ({raw.get('id') if isinstance(raw, dict) else '?'}): {why}")
+        need(isinstance(raw, dict), "wrong format.")
+        need(set(raw) == fields, f"fields do not match: {', '.join(sorted(set(raw) ^ fields))}")
+        need(all(isinstance(raw[k], str) for k in fields - {"links", "rels"}), "a field is not text.")
+        need(isinstance(raw["links"], list) and all(isinstance(x, str) for x in raw["links"]), "links is not a list.")
         need(old or isinstance(raw["rels"], dict) and all(k in raw["links"] and v in list(RELS) for k, v in raw["rels"].items()),
-             "관계가 잘못됐습니다.")
+             "wrong relation.")
         n = {k: v.replace("\r\n", "\n").replace("\r", "\n").strip() if isinstance(v, str) else dict(v) if k == "rels"
              else list(dict.fromkeys(v)) for k, v in raw.items()}
         n["title"], n["summary"] = one_line(n["title"]), one_line(n["summary"])
         try:
             json.dumps(n, ensure_ascii=False).encode()
         except UnicodeEncodeError:
-            need(False, "저장할 수 없는 글자가 있습니다.")
-        need(n["type"] in prefix, f"없는 종류: {n['type']}")
+            need(False, "it has characters that cannot be saved.")
+        need(n["type"] in prefix, f"unknown type: {n['type']}")
         ok = [prefix[n["type"]], *(OLD_PREFIX.values() if not old and n["type"] in ("decision", "idea") else [])]
-        need(re.fullmatch(f"(?:{'|'.join(ok)})" + r"-\d+", n["id"]), "번호가 종류와 맞지 않습니다.")
-        need(n["id"] not in notes, "번호가 겹칩니다.")
-        need(n["title"], "제목이 없습니다.")
-        need(len(n["summary"]) <= SUMMARY_MAX, f"요약이 {SUMMARY_MAX}자를 넘습니다.")
-        need(not old or n["status"] in OLD_STATUS.get(n["type"], ("",)), f"없는 상태: {n.get('status')}")
+        need(re.fullmatch(f"(?:{'|'.join(ok)})" + r"-\d+", n["id"]), "the ID does not match the type.")
+        need(n["id"] not in notes, "this ID appears twice.")
+        need(n["title"], "the title is missing.")
+        need(len(n["summary"]) <= SUMMARY_MAX, f"the summary is longer than {SUMMARY_MAX} characters.")
+        need(not old or n["status"] in OLD_STATUS.get(n["type"], ("",)), f"unknown status: {n.get('status')}")
         for k in ("createdAt", "updatedAt"):
-            need(TIME_RE.fullmatch(n[k]), f"{k} 형식이 잘못됐습니다.")
+            need(TIME_RE.fullmatch(n[k]), f"{k} has the wrong format.")
         notes[n["id"]] = n
     for n in notes.values():
         kind = lambda i: notes[i]["type"] if i in notes else ""
         if old and n["parent"] and (n["type"] not in OLD_PARENT or kind(n["parent"]) not in ("", OLD_PARENT[n["type"]])):
-            raise StoreError(f"{n['id']}의 상위 항목이 잘못됐습니다: {n['parent']}")
+            raise StoreError(f"{n['id']} has a wrong parent: {n['parent']}")
         for k in () if old else REFS:
             if kind(n[k]) not in ("", k):
-                raise StoreError(f"{n['id']}의 {NAMES[k]}이 잘못됐습니다: {n[k]}")
+                raise StoreError(f"{n['id']} has a wrong {k}: {n[k]}")
         if old and kind(n["project"]) not in ("", "project"):
-            raise StoreError(f"{n['id']}의 프로젝트가 잘못됐습니다: {n['project']}")
+            raise StoreError(f"{n['id']} has a wrong project: {n['project']}")
     if old:
         notes = {i: upgrade(n) for i, n in notes.items()}
     return notes, aka, synced
@@ -300,29 +300,29 @@ def load(store, data, prefer="", dry_run=False):
 
 # ---------- 명령 ----------
 def report(r, dry_run):
-    print(f"{'미리 보기. ' if dry_run else ''}새로 {len(r.new)}, 바뀜 {len(r.updated)}, 같음 {len(r.same)}, "
-          f"PC 쪽 유지 {len(r.kept)}, 고를 것 {len(r.conflicts)}")
+    print(f"{'Preview. ' if dry_run else ''}New {len(r.new)}, changed {len(r.updated)}, same {len(r.same)}, "
+          f"kept on PC {len(r.kept)}, to choose {len(r.conflicts)}")
     for old, new in r.renumbered.items():
-        print(f"  번호 바꿈: {old} → {new} (PC의 {old}은 다른 노트)")
+        print(f"  New ID: {old} → {new} ({old} on the PC is another note)")
     for nid in r.updated:
-        print(f"  바뀜: {nid}")
+        print(f"  Changed: {nid}")
     for nid, gone in r.dropped:
-        print(f"  연결 뺌: {nid} → {gone} (없는 노트)")
+        print(f"  Link dropped: {nid} → {gone} (no such note)")
     for c in r.conflicts:
-        print(f"\n고를 것: {c.id} {c.title}")
+        print(f"\nTo choose: {c.id} {c.title}")
         for k in c.changed():
-            print(f"  {NAMES[k]}\n    파일: {show(c.file[k])}"
+            print(f"  {NAMES[k]}\n    File: {show(c.file[k])}"
                   f"\n    PC:   {show(c.vault[k])}")
     if r.conflicts:
-        print("\n양쪽이 달라 바꾸지 않았습니다. 모두 파일 쪽으로 하려면 --prefer file, PC 쪽으로 하려면 --prefer vault를 붙여 다시 실행하세요.")
+        print("\nThese notes differ on both sides and were not changed. Run again with --prefer file to use the file for all, or --prefer vault to keep the PC version.")
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="아티팩트와 PC 사이에서 노트를 옮긴다.")
+    ap = argparse.ArgumentParser(description="Move notes between the page and the PC.")
     ap.add_argument("command", choices=["import", "export"])
     ap.add_argument("file", type=Path)
-    ap.add_argument("--dry-run", action="store_true", help="쓰지 않고 무엇이 바뀌는지만 본다")
-    ap.add_argument("--prefer", choices=["file", "vault"], default="", help="양쪽이 바뀐 노트에서 쓸 쪽")
+    ap.add_argument("--dry-run", action="store_true", help="only show what would change")
+    ap.add_argument("--prefer", choices=["file", "vault"], default="", help="which side to use for notes changed on both")
     ap.add_argument("--vault", default=os.environ.get("GOAL_MEMORY_DIR", "~/goal-memory-vault"))
     a = ap.parse_args(argv)
     try:
@@ -336,10 +336,10 @@ def main(argv=None):
         data, tmp = dump(Store(a.vault)), a.file.with_name(a.file.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         os.replace(tmp, a.file)
-        print(f"노트 {len(data['notes'])}개를 내보냈습니다: {a.file}")
+        print(f"Exported notes: {len(data['notes'])} → {a.file}")
         return 0
     except (OSError, ValueError) as e:
-        print(f"중단했습니다: {e}", file=sys.stderr)
+        print(f"Stopped: {e}", file=sys.stderr)
         return 2
 
 

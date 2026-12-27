@@ -11,20 +11,20 @@ def load(path):
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except json.JSONDecodeError as e:
-        sys.exit(f"{path} 형식이 잘못돼 중단했습니다: {e}")
+        sys.exit(f"Stopped: {path} is not valid JSON: {e}")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--repo", required=True, help="개발할 프로젝트 폴더")
-    ap.add_argument("--project", required=True, help="기록에 쓸 프로젝트 이름")
-    ap.add_argument("--vault", default="~/goal-memory-vault", help="노트를 저장할 폴더")
+    ap.add_argument("--repo", required=True, help="folder of the project to connect")
+    ap.add_argument("--project", required=True, help="project name to use in the notes")
+    ap.add_argument("--vault", default="~/goal-memory-vault", help="folder to save notes in")
     a = ap.parse_args()
     repo, vault = Path(a.repo).expanduser().resolve(), Path(a.vault).expanduser().resolve()
     if not repo.is_dir():
-        sys.exit(f"폴더가 없습니다: {repo}")
+        sys.exit(f"No such folder: {repo}")
     if vault.is_relative_to(repo):
-        sys.exit("노트 폴더는 프로젝트 폴더 밖에 두세요.")
+        sys.exit("Keep the note folder outside the project folder.")
     mcp_file, set_file = repo / ".mcp.json", repo / ".claude" / "settings.local.json"
     mcp, settings = load(mcp_file), load(set_file)
     mcp.setdefault("mcpServers", {})["goal-memory"] = {
@@ -46,8 +46,8 @@ def main():
     set_file.parent.mkdir(exist_ok=True)
     for path, data in ((mcp_file, mcp), (set_file, settings)):
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print("저장:", path)
-    print("두 파일에는 이 컴퓨터의 경로가 들어 있으니 git에 올리지 마세요.")
+        print("Saved:", path)
+    print("Both files contain paths from this computer, so keep them out of git.")
 
 
 if __name__ == "__main__":

@@ -332,7 +332,7 @@ def test_requests_travel_but_old_files_never_had_them(tmp_path):
     assert b.meta("ASK-001")["quote"] == "좀 크게해줘"
     old = {"format": 1, "notes": [{**{k: "" for k in transfer.OLD_FIELDS}, "id": "ASK-001", "type": "요청", "title": "x", "links": [],
                                    "createdAt": "2026-12-26T09:00:00.000Z", "updatedAt": "2026-12-26T09:00:00.000Z"}]}
-    with pytest.raises(StoreError, match="종류"):
+    with pytest.raises(StoreError, match="unknown type"):
         transfer.check(old)
 
 
